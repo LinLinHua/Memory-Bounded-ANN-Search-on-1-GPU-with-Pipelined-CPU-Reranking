@@ -18,3 +18,8 @@ in every benchmark (see docs/measurement.md), are left out on purpose.
 | gpu_bruteforce_*.csv | GPU brute-force search used for ground truth |
 | bandwidth_a40.csv | Measured device-memory bandwidth |
 | ncu/*.csv | Nsight Compute kernel metrics |
+| xj_rerank_breakdown.csv | XJ: CPU vs GPU rerank on real 1-bit candidates, split into ID transfer / gather or PCIe / compute / result return (job 14870665) |
+| xj_rerank_scaling.csv | XJ: OpenMP scaling of the CPU rerank, 1–16 threads, prefetch off / 4 ahead (job 14870665) |
+| xj_pipeline.csv | XJ: sequential vs pipelined scan + rerank, batch 1 … 10,000, QPS and P50/P99 latency (job 15009265) |
+| xj_pipeline_budget.csv | XJ: the pipeline under GPU budgets of 1/16 … 1/2 of the raw data, with gpu_peak_mb (job 15009266) |
+| serial_*_a40.csv | XJ: serial exact brute force on one CPU thread (DEEP10M on 1,000 queries) |

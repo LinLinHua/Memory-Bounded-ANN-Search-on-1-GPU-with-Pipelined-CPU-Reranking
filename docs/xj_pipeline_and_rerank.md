@@ -3,24 +3,30 @@
 This chapter covers the CPU side of the search: the exact rerank, where its time goes compared with
 reranking on the GPU, how much the CPU–GPU pipeline gains, and what the GPU memory budget allows.
 All numbers come from one NVIDIA A40 node (CARC b11-09, 2 × 16-core AMD EPYC 7313) with 16 CPU
-cores, 10,000 queries and nprobe 64. Jobs 14870665 (rerank, pipeline, scaling, serial baseline) and
-14870691 (budget), Nov 25, 2026. Tables come from `python3 scripts/xj_summary.py`.
+cores, 10,000 queries and nprobe 64. Rerank breakdown, scaling and serial baseline: job 14870665
+(Nov 25, 2026). Pipeline and budget: jobs 15009265 and 15009266 (Nov 27, 2026), measured as in
+`docs/measurement.md` (memory baseline with cuBLAS loaded, `CUDA_MODULE_LOADING=EAGER`,
+`gpu_peak_mb` sampled every 0.1 ms, batches up to all 10,000 queries). Tables come from
+`python3 scripts/xj_summary.py`; the CSVs are in `results/`.
 
 ## 1. Summary
 
 - **Reranking belongs on the CPU.** For C ≥ 50 the CPU rerank beats the GPU reading the same
   vectors over PCIe: 134 ms against 230 ms for 10,000 DEEP10M queries at C = 1,000. The GPU spends
   99% of its time on PCIe; sending the candidate IDs to the CPU costs 1.5 ms.
-- **The pipeline raises throughput by up to 1.78 times**, close to what the formula predicts
-  (1–10% below it), when the rerank is a large share of the work (1-bit codes, C = 1,000). With 4-bit
-  codes and C = 100 the rerank is small and the gain is at most 1.22 times.
+- **The pipeline raises throughput by up to 1.71 times** (1.46–1.71 on DEEP10M, 1.32–1.50 on SIFT1M,
+  batch 64–1,024) when the rerank is a large share of the work (1-bit codes, C = 1,000), 3–10% below
+  what the formula predicts. With 4-bit codes
+  and C = 100 on DEEP10M the rerank is small and the gain is at most 1.19 times.
+- **It needs micro-batches.** With all 10,000 queries in one call (the second batch setting of
+  `docs/measurement.md`) there is nothing to overlap and the speedup is 1.00.
 - **It does not lower latency.** Each batch still passes through both stages in order; under the
-  pipeline its latency stays the same or rises (up to 1.5 times on SIFT1M at batch 1,024).
-- **Under a tight budget, 1-bit codes with CPU rerank lose almost nothing.** At 1/8 of the raw
-  DEEP10M size only the 1-bit index fits, and it still reaches 45,700 queries/s, against 47,800 for
-  the best setting at any budget. 8-bit codes never win.
-- End to end, the pipelined search is **7,400 times faster** than the serial exact search on DEEP10M
-  (recall@10 0.984) and 1,600 times on SIFT1M (0.995).
+  pipeline its latency stays the same or rises (1.4 times on SIFT1M at batch 1,024).
+- **Under a tight budget, 1-bit codes with CPU rerank lose little.** At 1/8 of the raw DEEP10M size
+  only the 1-bit index fits (peak 382 MiB measured), and it still reaches 46,200 queries/s, 6% below
+  the best setting at any budget (48,900). 8-bit codes never win.
+- End to end, the pipelined search is **7,600 times faster** than the serial exact search on DEEP10M
+  (recall@10 0.985) and 1,570 times on SIFT1M (0.995).
 
 ## 2. Rerank
 
@@ -77,7 +83,8 @@ DEEP10M, 10,000 queries (ms):
 - **Pipelined:** a scan thread runs the GPU scan of batch b+1 while the OpenMP team reranks batch b.
   Two candidate buffers form a queue of depth 1. The scan thread waits on the GPU with blocking
   synchronization, so it does not spin on a core the rerank needs; the rerank team gets 15 threads
-  in both modes. (A scan thread was used instead of more CUDA streams because the scanner
+  in both modes. The timer runs from the queries in host memory to the reranked top-10 in host
+  memory: the region of `docs/measurement.md` plus the rerank. (A scan thread was used instead of more CUDA streams because the scanner
   synchronizes at the end of each batch; a second set of work buffers would also cost GPU memory.)
 
 **Correctness.** One extra pipelined run keeps the candidates it reranked; reranking them again
@@ -91,29 +98,42 @@ times. DEEP10M:
 
 | Codes, C | Batch | Sequential QPS | Pipelined QPS | Speedup | Predicted | P50 latency seq → pipe (ms) |
 |---|---|---|---|---|---|---|
-| 1-bit, 1,000 | 1 | 1,864 | 2,186 | 1.17 | 1.19 | 0.53 → 0.57 |
-| 1-bit, 1,000 | 16 | 14,237 | 20,824 | 1.46 | 1.49 | 1.11 → 1.15 |
-| 1-bit, 1,000 | 64 | 21,992 | 37,904 | **1.72** | 1.79 | 2.89 → 2.43 |
-| 1-bit, 1,000 | 256 | 29,618 | 45,453 | 1.53 | 1.68 | 8.12 → 8.23 |
-| 1-bit, 1,000 | 1,024 | 31,910 | 47,698 | 1.49 | 1.65 | 31.3 → 31.1 |
-| 4-bit, 100 | 1 | 2,852 | 2,819 | 0.99 | 1.04 | 0.35 → 0.35 |
-| 4-bit, 100 | 64 | 33,271 | 39,850 | 1.20 | 1.25 | 1.92 → 1.98 |
-| 4-bit, 100 | 256 | 37,654 | 45,870 | 1.22 | 1.32 | 6.77 → 6.93 |
-| 4-bit, 100 | 1,024 | 45,156 | 47,823 | 1.06 | 1.16 | 21.0 → 21.9 |
+| 1-bit, 1,000 | 1 | 1,853 | 2,224 | 1.20 | 1.22 | 0.52 → 0.55 |
+| 1-bit, 1,000 | 64 | 23,336 | 37,966 | 1.63 | 1.69 | 2.72 → 2.80 |
+| 1-bit, 1,000 | 128 | 26,331 | 45,097 | **1.71** | 1.80 | 4.82 → 4.16 |
+| 1-bit, 1,000 | 256 | 30,575 | 46,219 | 1.51 | 1.63 | 7.92 → 8.04 |
+| 1-bit, 1,000 | 1,024 | 32,752 | 47,778 | 1.46 | 1.62 | 30.2 → 30.1 |
+| 1-bit, 1,000 | 10,000 | 32,058 | 32,578 | 1.02 | 1.58 | 312 → 307 |
+| 4-bit, 100 | 1 | 2,799 | 2,797 | 1.00 | 1.06 | 0.36 → 0.36 |
+| 4-bit, 100 | 64 | 33,604 | 39,724 | 1.18 | 1.24 | 1.89 → 1.94 |
+| 4-bit, 100 | 128 | 37,028 | 44,035 | **1.19** | 1.27 | 3.42 → 3.55 |
+| 4-bit, 100 | 256 | 39,406 | 46,190 | 1.17 | 1.27 | 6.44 → 6.66 |
+| 4-bit, 100 | 1,024 | 45,405 | 48,733 | 1.07 | 1.16 | 21.4 → 22.1 |
+| 4-bit, 100 | 10,000 | 47,198 | 47,355 | 1.00 | 1.10 | 212 → 211 |
 
-- The gain is largest when the two stages take similar time (1-bit, batch 64: 254 ms scan,
-  200 ms rerank). With 4-bit codes the rerank is 10–25% of the work, so there is little to hide.
-- The measured speedup stays 1–10% below the prediction because the stages slow each other down: on
-  SIFT1M the scan takes 18–30% longer when the rerank runs beside it (80 → 95 ms at batch 1,024,
-  91 → 118 ms at batch 256), as both draw on host memory and the CPU. On DEEP10M it does not.
-- At batch 1 the GPU is underused (one query per launch) and throughput is 2–3 thousand queries/s
+- The gain is largest when the two stages take similar time (1-bit, batch 128: 211 ms scan,
+  169 ms rerank). With 4-bit codes the rerank is 10–25% of the work, so there is little to hide.
+- **Batch 10,000 gains nothing:** one batch has no next batch to scan while it is reranked. The
+  pipeline therefore needs the queries split into micro-batches, and batch 128–1,024 is the useful
+  range (large enough to fill the GPU, small enough to leave many batches).
+- At batch 64–1,024 the measured speedup stays 3–10% below the prediction because the stages slow
+  each other down: on SIFT1M the scan takes 11–18% longer when the rerank runs beside it
+  (79 → 88 ms at batch 1,024, 91 → 107 ms at batch 256), as both draw on host memory and the CPU.
+  On DEEP10M it does not.
+- At batch 1 the GPU is underused (one query per launch) and throughput is 2–4 thousand queries/s
   in either mode.
-- On SIFT1M the pattern is the same (1-bit, C = 1,000: up to 1.78 times at batch 16), but there the
-  rerank is the longer stage from batch 64 on, so the pipeline is limited by the CPU.
+- **Batch 16 is left out of the table.** There the sequential rerank is much slower than the same
+  rerank inside the pipeline (DEEP10M, 1-bit: 654 ms against 194 ms) and varies between runs
+  (232–654 ms), probably because the OpenMP threads fall asleep during each short scan and must be
+  woken for every batch, while in the pipeline they stay busy. The measured speedup then exceeds the
+  prediction (2.39 against 1.75), which says more about the sequential baseline than the pipeline.
+- On SIFT1M the pattern is the same (1-bit, C = 1,000: 1.50 times at batch 64, 1.34 at 1,024), but
+  there the rerank is the longer stage from batch 64 on (about 245 ms against 80–150 ms of scan), so
+  the pipeline is limited by the CPU.
 
 **Latency.** The pipeline overlaps different batches, so it helps throughput only. On SIFT1M with
-1-bit codes, P50 latency at batch 1,024 rises from 32 ms to 49 ms: the rerank is the slower stage
-(244 ms against 95 ms of scan), so each scanned batch waits in the queue until the rerank of the
+1-bit codes, P50 latency at batch 1,024 rises from 33 ms to 47 ms: the rerank is the slower stage
+(249 ms against 79 ms of scan), so each scanned batch waits in the queue until the rerank of the
 previous batch is done, and the scan itself runs slower beside the rerank. To lower the latency
 of one query, its own rerank would have to be split across threads, which this design does not do.
 
@@ -121,30 +141,37 @@ of one query, its own rerank would have to be split across threads, which this d
 
 `scripts/xj_budget_a40.sbatch` repeats the pipeline with the budget set to 1/16 … 1/2 of the raw FP32
 data. The index and the scan's work buffers (which grow with the batch) must fit; settings that do not
-are recorded as over budget. Best pipelined QPS that fits, DEEP10M (raw size 3,662 MiB):
+are recorded as over budget. A setting counts as fitting only if the measured `gpu_peak_mb` is also
+within the budget (see the validation below). Best pipelined QPS that fits, DEEP10M (raw size
+3,662 MiB), with the measured peak:
 
 | Budget | 1-bit, C = 1,000 | 4-bit, C = 100 | 8-bit, C = 100 |
 |---|---|---|---|
 | 1/16 (228 MiB) | over (index alone 232 MiB) | over | over |
-| 1/8 (457 MiB) | **45,715** (batch 256) | over (index 498 MiB) | over |
-| 1/4 (915 MiB) | 47,833 (batch 1,024) | **47,816** (batch 1,024) | over (index 955 MiB) |
-| 1/2 (1,831 MiB) | 47,834 | **48,592** | 23,430 |
+| 1/8 (457 MiB) | **46,159** (batch 256, 382 MiB) | over (index 498 MiB) | over |
+| 1/4 (915 MiB) | 47,924 (batch 1,024, 774 MiB) | **48,791** (batch 1,024, 578 MiB) | over (index 955 MiB) |
+| 1/2 (1,831 MiB) | 47,870 | **48,892** | 23,328 |
 
 Recall@10 is 0.984 (1-bit), 0.985 (4-bit) and 0.986 (8-bit) throughout.
 
-- **Below 1/4, 1-bit codes with CPU rerank are the only option, and they lose almost nothing**:
-  45,700 queries/s at 1/8 against 48,600 for the best setting at any budget.
-- From 1/4 up, 1-bit and 4-bit codes are tied within 2%. 8-bit codes are half as fast even when they
+- **Below 1/4, 1-bit codes with CPU rerank are the only option, and they lose little**:
+  46,200 queries/s at 1/8, 6% below the best setting at any budget (48,900).
+- From 1/4 up, 1-bit and 4-bit codes are within 2%. 8-bit codes are half as fast even when they
   fit, because the scan reads twice the bytes of 4-bit codes.
 - The budget also caps the batch: at 1/8, the 1-bit scan's work buffers for batch 1,024 (525 MiB)
   do not fit, so the pipeline runs at batch 256.
 - On SIFT1M (raw 488 MiB) nothing fits at 1/16 (30 MiB) even at batch 16, because the 1-bit index
-  (28 MiB) leaves no room for the work buffers and cuBLAS; at 1/8 only 1-bit codes at batch 16 fit.
+  (28 MiB) leaves no room for the work buffers; at 1/8 only 1-bit codes at batch 16 fit
+  (27,053 queries/s); at 1/4, 4-bit codes fit up to batch 256 (73,134 queries/s).
 
-**Budget validation.** The budget counts every allocation of our scanner. `cudaMemGetInfo` measures
-13–17 MiB more, from cuBLAS's workspace and allocator rounding, which do not go through the budget:
-on SIFT1M at 1/4 (122 MiB), 4-bit at batch 1,024 counts 121 MiB but measures 134 MiB. Giving cuBLAS
-a workspace from the budget (`cublasSetWorkspace`) would close this gap.
+**Budget validation.** The budget counts every allocation of our scanner. Even with cuBLAS in the
+baseline, `cudaMemGetInfo` measures 10–16 MiB more (12 MiB for 1-bit on SIFT1M, 16 MiB on DEEP10M),
+already right after the scanner is built: the scanner's own cuBLAS handle (`cublasCreate` in
+`src/ivf_scan.cu`) and allocator rounding do not go through the budget. In one setting this matters:
+on SIFT1M at 1/4 (122 MiB), 4-bit at batch 1,024 counts 121 MiB but measures 134 MiB, so it is
+marked over budget (`over*` in the summary). Giving cuBLAS a workspace from the budget
+(`cublasSetWorkspace`) and rounding each allocation up to the allocator's granularity would close
+this gap.
 
 ## 6. Scaling and end-to-end speedup (result 5)
 
@@ -170,15 +197,17 @@ on DEEP10M over 1,000 queries, 49.7 on SIFT1M):
 
 | Dataset | Setting | Recall@10 | Pipelined QPS | Speedup |
 |---|---|---|---|---|
-| DEEP10M | 4-bit, C = 100, batch 1,024 | 0.985 | 47,823 | 7,445 |
-| DEEP10M | 1-bit, C = 1,000, batch 1,024 | 0.984 | 47,698 | 7,425 |
-| SIFT1M | 4-bit, C = 100, batch 1,024 | 0.995 | 79,446 | 1,598 |
-| SIFT1M | 1-bit, C = 1,000, batch 256 | 0.995 | 39,928 | 803 |
+| DEEP10M | 4-bit, C = 100, batch 1,024 | 0.985 | 48,733 | 7,586 |
+| DEEP10M | 1-bit, C = 1,000, batch 1,024 | 0.984 | 47,778 | 7,437 |
+| SIFT1M | 4-bit, C = 100, batch 1,024 | 0.995 | 77,910 | 1,567 |
+| SIFT1M | 1-bit, C = 1,000, batch 1,024 | 0.995 | 40,786 | 820 |
 
 ## 7. Limits
 
 - CPU timings vary up to 2 times between runs on the shared debug node; a run on an otherwise idle
-  node would make results 3 and 5 firmer.
+  node would make results 3 and 5 firmer. Three pipeline runs on Nov 27 (jobs 15005900, 15005901,
+  15007185) overlapped a 12-core job on the same node and are not used: the SIFT1M rerank took up to
+  four times longer. The runs used here shared the node with one 4-core job.
 - Scaling is measured up to 16 threads (one socket).
 - Latency is the per-batch service time with all queries available at the start, not latency under
   an arrival process.

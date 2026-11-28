@@ -81,7 +81,8 @@ def result_budget(res):
     rows = read(os.path.join(res, "xj_pipeline_budget.csv"), ("label", "bits", "topc", "C", "batch", "mode"))
     if not rows:
         return
-    print("Pipeline under the GPU memory budget (label = dataset@fraction of the raw FP32 data)")
+    print("Pipeline under the GPU memory budget (label = dataset@fraction of the raw FP32 data;\n"
+          "over* = within the DeviceBudget count but the measured gpu_peak_mb is over the budget)")
     out = []
     keys = sorted({k[:5] for k in rows}, key=lambda k: (k[0], int(k[1]), int(k[4])))
     for k in keys:
@@ -91,8 +92,12 @@ def result_budget(res):
             status = "over" if over["mode"] == "over_budget" else "n/a"
             out.append([k[0], k[1], k[2], k[3], k[4], over["budget_mb"], status, "-", "-", "-", "-", "-", "-"])
         elif s and p:
-            out.append([k[0], k[1], k[2], k[3], k[4], s["budget_mb"], "fits", f(s["index_mb"], 1),
-                        f(s["work_mb"], 1), f(s.get("gpu_peak_mb") or s["measured_peak_mb"], 1),
+            # docs/measurement.md compares gpu_peak_mb (cudaMemGetInfo); DeviceBudget does not see
+            # the scanner's own cuBLAS workspace or allocator rounding, so check the measured peak too.
+            peak = s.get("gpu_peak_mb") or s["measured_peak_mb"]
+            status = "over*" if float(peak) > float(s["budget_mb"]) else "fits"
+            out.append([k[0], k[1], k[2], k[3], k[4], s["budget_mb"], status, f(s["index_mb"], 1),
+                        f(s["work_mb"], 1), f(peak, 1),
                         f(s["recall10"], 4), f(s["qps"], 0), f(p["qps"], 0)])
     table(["data", "bits", "topc", "C", "batch", "budget_MiB", "status", "index_MiB", "work_MiB",
            "gpu_peak_MiB", "R@10", "seq_qps", "pipe_qps"], out)

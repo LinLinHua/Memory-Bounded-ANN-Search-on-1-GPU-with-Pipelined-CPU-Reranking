@@ -72,5 +72,7 @@ the GPU before timing started and (cuvs_baseline only) the results stayed there.
   nprobe.
 - Faiss and cuVS allocate their own result buffers per call; ours reuses buffers sized for the
   largest batch. This is part of each library's cost and stays in the timer.
-- The end-to-end pipeline (XJ, CPU rerank overlapped with the GPU) is not in the repo yet; when it
-  is, it should time the same region plus the rerank.
+- The end-to-end pipeline (XJ, `src/bench_pipeline.cu`, CPU rerank overlapped with the GPU) times
+  the same region plus the rerank, and measures memory the same way. It also runs micro-batches
+  (1 … 1,024) besides 128 and 10,000, because one batch of 10,000 leaves nothing to overlap. See
+  `docs/xj_pipeline_and_rerank.md`.
