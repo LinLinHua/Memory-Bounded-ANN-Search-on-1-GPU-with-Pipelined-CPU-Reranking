@@ -93,8 +93,8 @@ class Slide:
                      line=ring, width=1.5 if ring else 1.0)
         return d
 
-    def card(self, x, label, label_w, subtitle=None):
-        self.box(x, 104, 432, 400, fill=CARD, line=CARD_EDGE, width=1.0, dash=True,
+    def card(self, x, label, label_w, subtitle=None, w=432):
+        self.box(x, 104, w, 400, fill=CARD, line=CARD_EDGE, width=1.0, dash=True,
                  shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.03)
         self.box(x + 22, 90, label_w, 29, fill=WHITE)
         self.text(x + 34, 96, label_w - 20, 16, label, 16, bold=True)
@@ -122,11 +122,87 @@ def last_by(path, key):
     return {tuple(r[k] for k in key): r for r in rows(path)}
 
 
+CODES = (8, 4, 1)                       # left to right, as in the team deck
+OP_C = {8: 100, 4: 100, 1: 1000}        # the C each code needs for recall@10 ~0.98 (DEEP10M)
+CODE_COLOR = {8: SLATE, 4: RED, 1: GOLD}
+DS = "deep10m"
+
+
+def crossover(pts):
+    """Smallest C from which the CPU path is faster at this and every larger C (pts sorted by C)."""
+    cx = None
+    for c, r in reversed(pts):
+        if float(r["cpu_path_ms"]) < float(r["gpu_path_ms"]):
+            cx = c
+        else:
+            break
+    return cx
+
+
+def kfmt(q):
+    return f"{q / 1e3:.1f}K"
+
+
+class Data:
+    """Everything the slides read, from the CSVs in results/."""
+
+    def __init__(self, res):
+        br = last_by(os.path.join(res, "xj_rerank_breakdown.csv"), ("label", "bits", "C"))
+        self.breakdown = {}  # (label, bits) -> [(C, row)] sorted
+        for (lab, b, C), r in br.items():
+            self.breakdown.setdefault((lab, int(b)), []).append((int(C), r))
+        for v in self.breakdown.values():
+            v.sort(key=lambda t: t[0])
+        self.pipe = last_by(os.path.join(res, "xj_pipeline.csv"), ("label", "bits", "batch", "mode"))
+        self.scaling = {}
+        for bits, name in ((1, "xj_rerank_scaling.csv"), (4, "xj_rerank_scaling_b4.csv"),
+                           (8, "xj_rerank_scaling_b8.csv")):
+            path = os.path.join(res, name)
+            if os.path.exists(path):
+                self.scaling[bits] = last_by(path, ("label", "C", "prefetch", "threads"))
+        self.serial = {}
+        for lab in ("sift", "deep10m"):
+            path = os.path.join(res, f"serial_{lab}_a40.csv")
+            if os.path.exists(path):
+                self.serial[lab] = float(rows(path)[-1]["qps"])
+        self.budget_rows = rows(os.path.join(res, "xj_pipeline_budget.csv"))
+
+    def rerank_at(self, lab, bits, C):
+        return dict(self.breakdown[(lab, bits)])[C]
+
+    def p(self, lab, bits, batch, mode):
+        return self.pipe[(lab, str(bits), str(batch), mode)]
+
+    def batches(self, lab, bits):
+        return sorted({int(k[2]) for k in self.pipe if k[0] == lab and k[1] == str(bits)})
+
+    def best_pipelined(self, lab, bits):
+        return max((float(self.p(lab, bits, b, "pipelined")["qps"]), b) for b in self.batches(lab, bits))
+
+    def race_total(self, lab, bits):
+        return sum(int(self.p(lab, bits, b, "pipelined")["mismatch"]) for b in self.batches(lab, bits))
+
+    def budget_best(self):
+        best, budget = {}, {}
+        for r in self.budget_rows:
+            lab = r["label"]
+            if not lab.startswith(DS + "@1/"):
+                continue
+            den = int(lab.split("/")[1])
+            budget[den] = float(r["budget_mb"])
+            if r["mode"] != "pipelined" or float(r["gpu_peak_mb"]) > budget[den]:
+                continue
+            k = (int(r["bits"]), den)
+            if float(r["qps"]) > best.get(k, (0,))[0]:
+                best[k] = (float(r["qps"]), int(r["batch"]), float(r["gpu_peak_mb"]))
+        return best, budget
+
+
 # ---------------------------------------------------------------- slide: rerank on the CPU
 def slide_rerank(prs, res):
     br = last_by(os.path.join(res, "xj_rerank_breakdown.csv"), ("label", "bits", "C"))
     pts = sorted((int(C), r) for (lab, b, C), r in br.items() if lab == "deep10m" and b == "1")
-    s = Slide(prs, "Rerank on the CPU, not the GPU")
+    s = Slide(prs, "1-bit in detail: where rerank time goes")
 
     # left card: time against C, log-log
     s.card(32, "Rerank time vs. candidates C", 268, "DEEP10M · 1-bit candidates · 10,000 queries")
@@ -144,9 +220,11 @@ def slide_rerank(prs, res):
     cpu = [(lx(c), ly(float(r["cpu_path_ms"]))) for c, r in pts]
     s.series(gpu, SLATE)
     s.series(cpu, RED)
-    # crossover band: the CPU wins from C = 50 on
-    s.line(lx(50), Y1 - 5, lx(50), Y0, ORANGE, 1.25, dash=True)
-    s.text(lx(50) + 6, Y1 - 6, 140, 16, "C ≥ 50: CPU faster", 15, bold=True, color=ORANGE)
+    # crossover: the smallest C from which the CPU is faster at every larger C
+    cx = crossover(pts)
+    if cx:
+        s.line(lx(cx), Y1 - 5, lx(cx), Y0, ORANGE, 1.25, dash=True)
+        s.text(lx(cx) + 6, Y1 - 6, 150, 16, f"C ≥ {cx}: CPU faster", 15, bold=True, color=ORANGE)
     s.legend(130, 478, [("CPU", RED), ("GPU (zero-copy)", SLATE)], gap=110)
 
     # right card: where the time goes at C = 1,000
@@ -174,11 +252,13 @@ def slide_rerank(prs, res):
             x += w
         total = sum(ms for _, ms, _ in segs)
         s.text(x + 6, y + 9, 60, 18, f"{total:.0f} ms", 16, bold=True)
-    s.text(BX0, 262, 300, 15, "gather from DRAM: 37 GB/s", 13, color=MUTED)
-    s.text(BX0, 367, 320, 15, "scattered 384 B reads over PCIe: 17 GB/s", 13, color=MUTED)
+    s.text(BX0, 262, 300, 15, f"gather from DRAM: {float(r['cpu_gather_gbs']):.0f} GB/s", 13, color=MUTED)
+    s.text(BX0, 367, 320, 15, f"scattered 384 B reads over PCIe: {float(r['gpu_pcie_gbs']):.0f} GB/s", 13,
+           color=MUTED)
     pcie_share = parts["GPU"][0][1] / sum(ms for _, ms, _ in parts["GPU"])
     s.text(515, 405, 390, 26, f"GPU: {pcie_share:.0%} of its time on PCIe", 22, bold=True, color=ORANGE)
-    s.text(515, 436, 390, 15, "Full vectors stay in CPU memory; only 1.5 ms of IDs cross PCIe.", 14)
+    s.text(515, 436, 390, 15, f"Full vectors stay in CPU memory; only {float(r['cpu_id_d2h_ms']):.1f} ms of IDs "
+           "cross PCIe.", 14)
     s.box(BX0, 480, 14, 12, fill=GOLD)
     s.text(BX0 + 20, 478, 100, 15, "move data", 14)
     s.box(BX0 + 120, 480, 14, 12, fill=SLATE)
@@ -253,6 +333,229 @@ def slide_budget(prs, res):
            color=MUTED)
 
 
+# ---------------------------------------------------------------- slide: overview of the five experiments
+def slide_overview(prs, d):
+    s = Slide(prs, "CPU side: results at a glance")
+    s.card(32, "DEEP10M · 10,000 queries · 8-bit / 4-bit at C = 100, 1-bit at C = 1,000", 560, w=895)
+    cols = [70, 300, 430, 560, 690]                # experiment, 8-bit, 4-bit, 1-bit, takeaway
+    s.text(cols[0], 140, 220, 16, "Experiment", 14, bold=True, color=MUTED)
+    for x, bits in zip(cols[1:4], CODES):
+        s.text(x, 140, 120, 16, f"{bits}-bit", 16, bold=True, color=CODE_COLOR[bits] if bits != 1 else INK,
+               align="c")
+    s.text(cols[4], 140, 230, 16, "Takeaway", 14, bold=True, color=MUTED)
+    best, budget = d.budget_best()
+    fit = {}
+    for bits in CODES:
+        dens = sorted((den for (b, den) in best if b == bits), reverse=True)
+        fit[bits] = f"1/{dens[0]}" if dens else "-"
+    cells = []
+    # A: rerank CPU vs GPU
+    a = {b: d.rerank_at(DS, b, OP_C[b]) for b in CODES}
+    cells.append(("A  Rerank: CPU vs GPU (ms)",
+                  {b: f"{float(a[b]['cpu_path_ms']):.0f} vs {float(a[b]['gpu_path_ms']):.0f}" for b in CODES},
+                  "CPU faster: GPU waits on PCIe"))
+    # B: pipeline vs best sequential at batch 128
+    bk = {b: d.p(DS, b, 128, "bulk") for b in CODES}
+    cells.append(("B  Pipeline gain, batch 128",
+                  {b: f"{float(bk[b]['speedup']):.2f}× ({float(bk[b]['predicted_speedup']):.2f}×)" for b in CODES},
+                  "Gain ≈ ideal; large only for 1-bit"))
+    # C: correctness
+    cells.append(("C  Race check (all batches)", {b: f"{d.race_total(DS, b)} mismatches" for b in CODES},
+                  "Pipelined = reranked again"))
+    # D: memory budget
+    cells.append(("D  Smallest budget that fits", {b: fit[b] for b in CODES},
+                  "1/8: only 1-bit fits, −6% QPS"))
+    # E: end to end vs serial
+    serial = d.serial.get(DS)
+    cells.append(("E  Speedup over serial",
+                  {b: f"{d.best_pipelined(DS, b)[0] / serial:,.0f}×" if serial else "-" for b in CODES},
+                  "OpenMP rerank saturates at 8 threads"))
+    for i, (name, vals, take) in enumerate(cells):
+        y = 180 + i * 62
+        if i:
+            s.line(60, y - 14, 900, y - 14, GRID, 0.75)
+        s.text(cols[0], y, 225, 34, name, 15, bold=True)
+        for x, bits in zip(cols[1:4], CODES):
+            s.text(x, y, 120, 18, vals[bits], 16, bold=True, align="c")
+        s.text(cols[4], y, 225, 34, take, 14)
+    s.text(60, 482, 840, 14, "B: pipelined QPS / best sequential QPS (ideal from stage times). D: share of the "
+           "3,662 MiB FP32 data. E: best pipelined QPS / one-thread exact search.", 12, color=MUTED)
+
+
+# ---------------------------------------------------------------- slide: rerank, all codes
+def slide_rerank_all(prs, d):
+    s = Slide(prs, "Rerank on the CPU, not the GPU")
+    s.card(32, "Rerank time at each code's C", 250, "DEEP10M · 10,000 queries · candidates from each code")
+    vals = {b: d.rerank_at(DS, b, OP_C[b]) for b in CODES}
+    top = max(float(v["gpu_path_ms"]) for v in vals.values())
+    Y0, H = 425, 220
+    yv = lambda ms: Y0 - ms / (top * 1.08) * H
+    s.line(70, Y0, 445, Y0, MUTED, 0.75)
+    for i, bits in enumerate(CODES):
+        gx = 95 + i * 120
+        cpu, gpu = float(vals[bits]["cpu_path_ms"]), float(vals[bits]["gpu_path_ms"])
+        for j, (ms, color) in enumerate(((cpu, RED), (gpu, SLATE))):
+            x = gx + j * 48
+            s.box(x, yv(ms), 44, Y0 - yv(ms), fill=color)
+            s.text(x - 10, yv(ms) - 18, 64, 16, f"{ms:.0f}", 15, bold=True, align="c")
+        s.text(gx - 10, yv(gpu) - 44, 112, 22, f"{gpu / cpu:.1f}×", 20, bold=True, color=ORANGE, align="c")
+        s.text(gx - 10, Y0 + 8, 112, 15, f"{bits}-bit", 14, bold=True, color=CODE_COLOR[bits] if bits != 1 else INK,
+               align="c")
+        s.text(gx - 10, Y0 + 24, 112, 13, f"C = {OP_C[bits]:,}", 13, color=MUTED, align="c")
+    s.text(40, 160, 200, 14, "Rerank time (ms)", 12, color=MUTED)
+    s.legend(150, 478, [("CPU", RED), ("GPU (zero-copy)", SLATE)], gap=110)
+
+    s.card(495, "CPU faster from C =", 200, "Smallest C from which the CPU wins at every larger C")
+    s.text(560, 175, 110, 16, "", 14)
+    hx = [520, 640, 740, 840]
+    s.text(hx[0], 180, 110, 15, "Dataset", 14, bold=True, color=MUTED)
+    for x, bits in zip(hx[1:], CODES):
+        s.text(x, 180, 80, 15, f"{bits}-bit", 15, bold=True, color=CODE_COLOR[bits] if bits != 1 else INK, align="c")
+    for i, lab in enumerate(("deep10m", "sift")):
+        y = 215 + i * 45
+        s.line(515, y - 10, 905, y - 10, GRID, 0.75)
+        s.text(hx[0], y, 110, 16, {"deep10m": "DEEP10M", "sift": "SIFT1M"}[lab], 16, bold=True)
+        for x, bits in zip(hx[1:], CODES):
+            cx = crossover(d.breakdown[(lab, bits)]) if (lab, bits) in d.breakdown else None
+            s.text(x, y, 80, 16, f"{cx}" if cx else "-", 18, bold=True, align="c")
+    r1 = vals[1]
+    gpu_share = float(r1["gpu_pcie_ms"]) / float(r1["gpu_path_ms"])
+    s.text(515, 330, 395, 26, f"GPU: {gpu_share:.0%} of its time on PCIe", 22, bold=True, color=ORANGE)
+    s.text(515, 362, 395, 60,
+           "The full vectors stay in CPU memory under the budget, so a GPU rerank must read them over "
+           f"PCIe ({float(r1['gpu_pcie_gbs']):.0f} GB/s for scattered reads), while the CPU gathers them "
+           f"from its own DRAM ({float(r1['cpu_gather_gbs']):.0f} GB/s).", 14)
+    s.text(515, 440, 395, 30, "Code size changes only which IDs are reranked: the work is C × 10,000 "
+           "FP32 vectors.", 13, color=MUTED)
+
+
+# ---------------------------------------------------------------- slide: pipeline
+def slide_pipeline(prs, d):
+    s = Slide(prs, "Pipeline: rerank batch b while the GPU scans b + 1")
+    s.card(32, "Sequential vs. pipelined", 230, "Two candidate buffers; a scan thread feeds the rerank")
+    unit, x0 = 52, 100
+    for k, (name, y, overlap) in enumerate((("Sequential", 190, False), ("Pipelined", 330, True))):
+        s.text(55, y - 26, 200, 16, name, 15, bold=True)
+        s.text(55, y + 6, 40, 14, "GPU", 13, bold=True, color=SLATE)
+        s.text(55, y + 42, 40, 14, "CPU", 13, bold=True, color=RED)
+        for b in range(3):
+            gx = x0 + b * unit * (1 if overlap else 2)
+            cx = gx + unit
+            s.box(gx + 1, y, unit - 3, 26, fill=SLATE)
+            s.text(gx + 1, y + 6, unit - 3, 14, f"scan {b + 1}", 12, bold=True, color=WHITE, align="c")
+            s.box(cx + 1, y + 36, unit - 3, 26, fill=RED)
+            s.text(cx + 1, y + 42, unit - 3, 14, f"rerank {b + 1}", 11, bold=True, color=WHITE, align="c")
+        end = x0 + (6 if not overlap else 4) * unit
+        s.line(end, y - 8, end, y + 68, ORANGE if overlap else MUTED, 1.5, dash=True)
+    s.text(x0 + 4 * unit + 6, 312, 140, 16, "done earlier", 14, bold=True, color=ORANGE)
+    s.text(55, 425, 380, 50, "Ideal gain = (T_scan + T_rerank) / max(T_scan, T_rerank): it is large only "
+           "when the two stages take similar time.", 14)
+
+    s.card(495, "Throughput at batch 128", 220, "DEEP10M · best sequential vs. pipelined (K queries/s)")
+    Y0, H, top = 425, 210, 55.0
+    yv = lambda k: Y0 - k / top * H
+    s.line(520, Y0, 905, Y0, MUTED, 0.75)
+    for i, bits in enumerate(CODES):
+        gx = 545 + i * 125
+        bk, pp = d.p(DS, bits, 128, "bulk"), d.p(DS, bits, 128, "pipelined")
+        for j, (q, color) in enumerate(((float(bk["qps"]) / 1e3, SLATE), (float(pp["qps"]) / 1e3, RED))):
+            x = gx + j * 48
+            s.box(x, yv(q), 44, Y0 - yv(q), fill=color)
+            s.text(x - 10, yv(q) - 18, 64, 16, f"{q:.1f}", 15, bold=True, align="c")
+        hi = max(float(bk["qps"]), float(pp["qps"])) / 1e3
+        s.text(gx - 14, yv(hi) - 62, 120, 22, f"{float(bk['speedup']):.2f}×", 20, bold=True, color=ORANGE,
+               align="c")
+        s.text(gx - 14, yv(hi) - 40, 120, 14, f"ideal {float(bk['predicted_speedup']):.2f}×", 12, color=MUTED,
+               align="c")
+        s.text(gx - 14, Y0 + 8, 120, 15, f"{bits}-bit", 14, bold=True, color=CODE_COLOR[bits] if bits != 1 else INK,
+               align="c")
+        s.text(gx - 14, Y0 + 24, 120, 13, f"C = {OP_C[bits]:,}", 13, color=MUTED, align="c")
+    s.legend(590, 478, [("best sequential", SLATE), ("pipelined", RED)], gap=150)
+
+
+# ---------------------------------------------------------------- slide: pipeline across batch sizes
+def slide_pipeline_batches(prs, d):
+    s = Slide(prs, "Pipeline: needs micro-batches, adds no latency win")
+    s.card(32, "Gain vs. batch size", 180, "DEEP10M · pipelined / best sequential QPS")
+    bl = [b for b in d.batches(DS, 1) if b >= 64]
+    X = {b: 95 + i * (340 / (len(bl) - 1)) for i, b in enumerate(bl)}
+    Y0, Y1, lo, hi = 425, 185, 0.8, 2.0
+    yv = lambda v: Y0 - (v - lo) / (hi - lo) * (Y0 - Y1)
+    for t in (1.0, 1.5, 2.0):
+        s.line(80, yv(t), 445, yv(t), MUTED if t == 1.0 else GRID, 0.75, dash=t == 1.0)
+        s.text(40, yv(t) - 7, 32, 12, f"{t:.1f}×", 12, color=MUTED, align="r")
+    for b in bl:
+        s.text(X[b] - 30, Y0 + 8, 60, 12, f"{b:,}", 12, color=MUTED, align="c")
+    s.text(80, Y0 + 24, 365, 13, "Queries per batch", 13, color=MUTED, align="c")
+    for bits in CODES:
+        s.series([(X[b], yv(float(d.p(DS, bits, b, "bulk")["speedup"]))) for b in bl], CODE_COLOR[bits])
+    s.text(X[bl[-1]] - 120, yv(1.0) - 40, 130, 32, "1 batch:\nnothing to overlap", 13, bold=True, color=ORANGE,
+           align="r")
+    s.legend(120, 480, [("1-bit", GOLD), ("4-bit", RED), ("8-bit", SLATE)], gap=100)
+
+    s.card(495, "Latency and correctness", 230, "DEEP10M · batch 128 · per-batch latency (ms)")
+    hx = [520, 640, 750, 845]
+    for x, h in zip(hx, ("", "sequential P50", "pipelined P50", "race check")):
+        s.text(x, 170, 110, 15, h, 13, bold=True, color=MUTED, align="l" if x == hx[0] else "c")
+    for i, bits in enumerate(CODES):
+        y = 200 + i * 40
+        s.line(515, y - 8, 905, y - 8, GRID, 0.75)
+        sq, pp = d.p(DS, bits, 128, "sequential"), d.p(DS, bits, 128, "pipelined")
+        s.text(hx[0], y, 100, 16, f"{bits}-bit", 16, bold=True, color=CODE_COLOR[bits] if bits != 1 else INK)
+        s.text(hx[1], y, 110, 16, f"{float(sq['lat_p50_ms']):.2f}", 16, bold=True, align="c")
+        s.text(hx[2], y, 110, 16, f"{float(pp['lat_p50_ms']):.2f}", 16, bold=True, align="c")
+        n = d.race_total(DS, bits)
+        s.text(hx[3], y, 70, 16, "0 ✓" if n == 0 else str(n), 16, bold=True, color=SLATE if n == 0 else RED,
+               align="c")
+    s.text(515, 330, 395, 24, "Throughput up, latency not down", 20, bold=True, color=ORANGE)
+    s.text(515, 360, 395, 60, "Each batch still passes scan then rerank in order; the pipeline only overlaps "
+           "different batches.", 14)
+    s.text(515, 420, 395, 50, "Race check: candidates the pipeline reranked are reranked again afterwards; "
+           "results are bit-identical in every batch size, on both datasets.", 13, color=MUTED)
+
+
+# ---------------------------------------------------------------- slide: scaling and end to end
+def slide_scaling(prs, d):
+    s = Slide(prs, "CPU scaling and end-to-end speedup")
+    s.card(32, "OpenMP rerank scaling", 200, "DEEP10M · speedup over 1 thread · prefetch on")
+    th = sorted({int(k[3]) for k in d.scaling[1]})
+    X = {t: 95 + i * (340 / (len(th) - 1)) for i, t in enumerate(th)}
+    top = th[-1]
+    Y0, Y1 = 425, 185
+    yv = lambda v: Y0 - (v - 0) / top * (Y0 - Y1)
+    for t in (1, top // 2, top):
+        s.line(80, yv(t), 445, yv(t), GRID, 0.75)
+        s.text(40, yv(t) - 7, 32, 12, f"{t}×", 12, color=MUTED, align="r")
+    for t in th:
+        s.text(X[t] - 20, Y0 + 8, 40, 12, str(t), 12, color=MUTED, align="c")
+    s.text(80, Y0 + 24, 365, 13, "Rerank threads", 13, color=MUTED, align="c")
+    s.series([(X[t], yv(t)) for t in th], GRID, width=1.5, r=0.1)
+    s.text(X[th[-2]] - 60, yv(th[-1]) - 4, 60, 14, "ideal", 12, color=MUTED)
+    for bits in CODES:
+        sc = d.scaling.get(bits)
+        if not sc:
+            continue
+        C = OP_C[bits]
+        s.series([(X[t], yv(float(sc[(DS, str(C), "4", str(t))]["speedup"]))) for t in th], CODE_COLOR[bits])
+    s.text(55, 445, 390, 14, "Memory-bound: past 8 threads more cores do not help.", 13, color=MUTED)
+    s.legend(120, 480, [("1-bit C=1000", GOLD), ("4-bit C=100", RED), ("8-bit C=100", SLATE)], gap=110)
+
+    s.card(495, "End to end vs. serial exact", 260, "DEEP10M · best pipelined QPS / one-thread brute force")
+    serial = d.serial[DS]
+    BX0, BX1 = 580, 860
+    vals = {b: d.best_pipelined(DS, b) for b in CODES}
+    mx = max(q for q, _ in vals.values())
+    for i, bits in enumerate(CODES):
+        y = 190 + i * 70
+        q, b = vals[bits]
+        s.text(515, y + 8, 60, 16, f"{bits}-bit", 16, bold=True, color=CODE_COLOR[bits] if bits != 1 else INK)
+        s.box(BX0, y, (BX1 - BX0) * q / mx, 34, fill=CODE_COLOR[bits])
+        s.text(BX0 + 8, y + 9, 200, 16, f"{kfmt(q)} QPS", 14, bold=True, color=WHITE if bits != 1 else INK)
+        s.text(BX0 + (BX1 - BX0) * q / mx + 6, y + 6, 90, 20, f"{q / serial:,.0f}×", 18, bold=True, color=ORANGE)
+    s.text(515, 410, 395, 16, f"Serial exact search: {serial:.1f} queries/s (1 thread, recall 1.0)", 14)
+    s.text(515, 436, 395, 30, "Recall@10 after rerank: 0.985–0.986 (8/4-bit), 0.984 (1-bit).", 13, color=MUTED)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default="results")
@@ -260,8 +563,14 @@ def main():
     a = ap.parse_args()
     prs = Presentation()
     prs.slide_width, prs.slide_height = Pt(960), Pt(540)
+    d = Data(a.results)
+    slide_overview(prs, d)
+    slide_rerank_all(prs, d)
     slide_rerank(prs, a.results)
+    slide_pipeline(prs, d)
+    slide_pipeline_batches(prs, d)
     slide_budget(prs, a.results)
+    slide_scaling(prs, d)
     prs.save(a.out)
     print("wrote", a.out)
 

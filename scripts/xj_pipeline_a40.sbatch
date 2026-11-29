@@ -71,12 +71,12 @@ for ds in ${DATASETS:-sift deep10m}; do
             done
             ;;
         pipeline)
-            # 8-bit and 4-bit: little rerank work (C 100); 1-bit: heavy rerank (C 1,000).
-            for cfg in "8 fused 100" "4 fused 100" "1 $topc1 1000"; do
+                        # Every code at C 100 and 1,000, so the gain can be told apart from the code size.
+            for cfg in "8 fused 100" "4 fused 100" "1 $topc1 100" "8 fused 1000" "4 fused 1000" "1 $topc1 1000"; do
                 read -r bits topc C <<< "$cfg"
                 echo "=== $ds: pipeline, $bits-bit $topc, C $C"
                 "$BUILD/bench_pipeline" "${data[@]}" --label "$ds" --bits "$bits" --topc "$topc" \
-                    --nprobe 64 --C "$C" --batch 1,16,64,128,256,1024,10000 --reps 5 \
+                    --nprobe 64 --C "$C" --batch "${BATCHES:-64,128,256,1024,10000}" --reps 5 \
                     --csv results/xj_pipeline.csv \
                     || { echo "FAILED: $ds pipeline $cfg"; status=1; }
             done
