@@ -55,16 +55,24 @@ for ds in ${DATASETS:-sift deep10m}; do
     for step in ${STEPS:-breakdown pipeline serial}; do
         case "$step" in
         breakdown)
-            echo "=== $ds: rerank breakdown and OpenMP scaling (1-bit candidates)"
-            "$BUILD/bench_rerank_breakdown" "${data[@]}" --label "$ds" --bits 1 --topc "$topc1" \
-                --nprobe 64 --C 10,20,50,100,200,500,1000 --scaling-C 100,1000 \
-                --threads-list "$THREADS_LIST" --prefetch-list 0,4 --reps 5 \
-                --csv results/xj_rerank_breakdown.csv --scaling-csv results/xj_rerank_scaling.csv \
-                || { echo "FAILED: $ds breakdown"; status=1; }
+            # Every code size, each with its candidates; scaling at the C it is used with
+            # (1-bit: 1,000; 4-bit and 8-bit: 100). The scaling CSV has no bits column, so the
+            # 4-bit and 8-bit runs write their own file.
+            for cfg in "1 $topc1 100,1000" "4 fused 100" "8 fused 100"; do
+                read -r bits topc sc <<< "$cfg"
+                scsv=results/xj_rerank_scaling.csv
+                [ "$bits" != 1 ] && scsv=results/xj_rerank_scaling_b$bits.csv
+                echo "=== $ds: rerank breakdown and OpenMP scaling ($bits-bit candidates)"
+                "$BUILD/bench_rerank_breakdown" "${data[@]}" --label "$ds" --bits "$bits" --topc "$topc" \
+                    --nprobe 64 --C 10,20,50,100,200,500,1000 --scaling-C "$sc" \
+                    --threads-list "$THREADS_LIST" --prefetch-list 0,4 --reps 5 \
+                    --csv results/xj_rerank_breakdown.csv --scaling-csv "$scsv" \
+                    || { echo "FAILED: $ds breakdown $bits-bit"; status=1; }
+            done
             ;;
         pipeline)
-            # 4-bit: little rerank work (C 100); 1-bit: heavy rerank (C 1,000).
-            for cfg in "4 fused 100" "1 $topc1 1000"; do
+            # 8-bit and 4-bit: little rerank work (C 100); 1-bit: heavy rerank (C 1,000).
+            for cfg in "8 fused 100" "4 fused 100" "1 $topc1 1000"; do
                 read -r bits topc C <<< "$cfg"
                 echo "=== $ds: pipeline, $bits-bit $topc, C $C"
                 "$BUILD/bench_pipeline" "${data[@]}" --label "$ds" --bits "$bits" --topc "$topc" \
