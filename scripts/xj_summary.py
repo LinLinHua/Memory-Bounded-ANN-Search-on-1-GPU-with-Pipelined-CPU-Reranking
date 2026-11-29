@@ -62,19 +62,22 @@ def result4(res):
     rows = read(os.path.join(res, "xj_pipeline.csv"), ("label", "bits", "topc", "C", "batch", "mode"))
     if not rows:
         return
-    print("Result 4: sequential vs pipelined (QPS; latency = per-batch scan start -> rerank end, ms)")
+    print("Result 4: sequential vs pipelined (QPS; latency = per-batch scan start -> rerank end, ms);\n"
+          "bulk = scan every batch, then one rerank of all queries (the fair baseline), vs_bulk = pipe / bulk")
     out = []
     keys = sorted({k[:5] for k in rows}, key=lambda k: (k[0], int(k[1]), int(k[3]), int(k[4])))
     for k in keys:
         s, p = rows.get(k + ("sequential",)), rows.get(k + ("pipelined",))
         if not s or not p:
             continue
+        bk = rows.get(k + ("bulk",))
+        bulk = [f(bk["qps"], 0), f(bk["speedup"]), f(bk["predicted_speedup"]), f(bk["rerank_ms"], 1)] if bk else ["-"] * 4
         out.append([k[0], k[1], k[2], k[3], k[4], f(s["recall10"], 4), f(s["qps"], 0), f(p["qps"], 0),
-                    f(p["speedup"]), f(p["predicted_speedup"]), f(s["scan_ms"], 1), f(s["rerank_ms"], 1),
+                    f(p["speedup"]), f(p["predicted_speedup"])] + bulk + [f(s["scan_ms"], 1), f(s["rerank_ms"], 1),
                     f(s["lat_p50_ms"], 3), f(s["lat_p99_ms"], 3), f(p["lat_p50_ms"], 3), f(p["lat_p99_ms"], 3),
                     p["mismatch"], p.get("seq_pipe_diff", "")])
     table(["data", "bits", "topc", "C", "batch", "R@10", "seq_qps", "pipe_qps", "speedup", "predicted",
-           "scan_ms", "rerank_ms", "seq_p50", "seq_p99", "pipe_p50", "pipe_p99", "race", "tie_diff"], out)
+           "bulk_qps", "vs_bulk", "bulk_pred", "bulk_rerank", "scan_ms", "rerank_ms", "seq_p50", "seq_p99", "pipe_p50", "pipe_p99", "race", "tie_diff"], out)
 
 
 def result_budget(res):

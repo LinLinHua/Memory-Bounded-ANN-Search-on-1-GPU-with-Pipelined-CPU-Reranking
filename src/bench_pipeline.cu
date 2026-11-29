@@ -1,13 +1,18 @@
 // Sequential vs pipelined search (XJ, results 4 and 5).
 //
 //   sequential : for each micro-batch, GPU scan, then CPU rerank, one after the other
+//   bulk       : the best order without overlap: GPU scan of every micro-batch first, then one CPU
+//                rerank of all queries (no per-batch rerank overhead). This is the fair baseline for
+//                the pipeline speedup; sequential shows what reranking each batch on its own costs.
 //   pipelined  : a scan thread runs the GPU scan of batch b+1 while the OpenMP team reranks batch b.
 //                Two candidate buffers form a queue of depth 1, so the scan never runs more than
 //                one batch ahead of the rerank.
 //
 // For every micro-batch size it reports throughput, the per-batch latency (P50, P99), the measured
-// pipeline speedup and the one the formula predicts from the sequential stage times:
+// pipeline speedup and the one the formula predicts from the stage times of that row's own mode:
 //   predicted = (T_scan + T_rerank) / max(T_scan, T_rerank)
+// In the CSV, speedup on the pipelined row is over sequential; on the bulk row it is the pipeline's
+// speedup over bulk (pipelined QPS / bulk QPS).
 // and checks the pipeline for races: one extra pipelined run keeps the candidates it reranked, and a
 // plain rerank of those candidates afterwards must give bit-identical results.
 //
@@ -125,6 +130,29 @@ RunResult run_sequential(IvfScanner& scanner, const Workload& w) {
         r.latency.push_back(ms_between(a, c));
     }
     r.total_ms = ms_between(t0, Clock::now());
+    return r;
+}
+
+// Scans every micro-batch into one nq x C candidate buffer, then reranks all queries at once.
+RunResult run_bulk(IvfScanner& scanner, const Workload& w) {
+    RunResult r;
+    r.ids.resize(w.nq * kRecallK);
+    r.dists.resize(w.nq * kRecallK);
+    std::vector<int32_t> cand(w.nq * w.C);
+    std::vector<float> est(int64_t(w.batch) * w.C);
+
+    const auto t0 = Clock::now();
+    for (int64_t q0 = 0; q0 < w.nq; q0 += w.batch) {
+        const int64_t nqb = std::min<int64_t>(w.batch, w.nq - q0);
+        scanner.search(w.queries + q0 * w.d, nqb, w.nprobe, w.C, cand.data() + q0 * w.C, est.data());
+    }
+    const auto b = Clock::now();
+    cpu_rerank(rerank_args(w, 0, w.nq, cand.data()), r.ids.data(), r.dists.data());
+    const auto c = Clock::now();
+    r.scan_ms = ms_between(t0, b);
+    r.rerank_ms = ms_between(b, c);
+    r.total_ms = ms_between(t0, c);
+    r.latency.push_back(r.total_ms);  // every query waits for the whole set
     return r;
 }
 
@@ -376,6 +404,7 @@ int main(int argc, char** argv) {
             const Workload w{base.data(), queries.data(), d, nq, nprobe, C, static_cast<int>(batch), prefetch};
 
             const RunResult seq = median_run([&] { return run_sequential(scanner, w); }, reps);
+            const RunResult bulk = median_run([&] { return run_bulk(scanner, w); }, reps);
             const RunResult pipe = median_run([&] { return run_pipelined(scanner, w); }, reps);
             const int64_t mismatch = pipeline_race_check(scanner, w);
             const double gpu_peak_mb = peak_during([&] { run_pipelined(scanner, w); }) - mem_before;
@@ -384,20 +413,25 @@ int main(int argc, char** argv) {
 
             const double predicted = (seq.scan_ms + seq.rerank_ms) / std::max(seq.scan_ms, seq.rerank_ms);
             const double speedup = seq.total_ms / pipe.total_ms;
+            const double bulk_predicted =
+                (bulk.scan_ms + bulk.rerank_ms) / std::max(bulk.scan_ms, bulk.rerank_ms);
+            const double bulk_speedup = bulk.total_ms / pipe.total_ms;
             const double recall = recall_at_10(seq.ids.data(), gt.data(), kgt, nq);
+            const double recall_bulk = recall_at_10(bulk.ids.data(), gt.data(), kgt, nq);
             const double recall_pipe = recall_at_10(pipe.ids.data(), gt.data(), kgt, nq);
 
             std::printf("\n=== batch %lld  index %.1f MB  work %.1f MB  recall@10 %.4f / %.4f  "
                         "pipeline mismatch %lld  seq-vs-pipe diff %lld (scan ties)\n",
                         (long long)batch, index_mb, work_mb, recall, recall_pipe, (long long)mismatch,
                         (long long)seq_pipe_diff);
-            for (const auto* run : {&seq, &pipe}) {
-                const bool is_seq = run == &seq;
+            for (const auto* run : {&seq, &bulk, &pipe}) {
+                const bool is_seq = run == &seq, is_bulk = run == &bulk;
+                const char* mode = is_seq ? "sequential" : is_bulk ? "bulk" : "pipelined";
                 const double mean =
                     std::accumulate(run->latency.begin(), run->latency.end(), 0.0) / double(run->latency.size());
                 std::printf("%-10s total %9.1f ms  qps %9.0f  scan %8.1f ms  rerank %8.1f ms  "
                             "latency p50 %.3f p99 %.3f mean %.3f ms\n",
-                            is_seq ? "sequential" : "pipelined", run->total_ms, nq / (run->total_ms / 1e3),
+                            mode, run->total_ms, nq / (run->total_ms / 1e3),
                             run->scan_ms, run->rerank_ms, percentile(run->latency, 0.5),
                             percentile(run->latency, 0.99), mean);
                 if (csv)
@@ -405,17 +439,20 @@ int main(int argc, char** argv) {
                                  "%s,%d,%s,%d,%d,%lld,%lld,%d,%d,%s,%.3f,%.1f,%.3f,%.3f,%.4f,%.4f,%.4f,%.4f,"
                                  "%.4f,%.5f,%lld,%lld,%.2f,%.2f,%lld,%.2f,%.2f,%.1f,%.1f,%.1f\n",
                                  label.c_str(), bits, topc_name.c_str(), nprobe, C, (long long)batch,
-                                 (long long)nq, threads, prefetch, is_seq ? "sequential" : "pipelined",
+                                 (long long)nq, threads, prefetch, mode,
                                  run->total_ms, nq / (run->total_ms / 1e3), run->scan_ms, run->rerank_ms,
-                                 predicted, is_seq ? 1.0 : speedup, percentile(run->latency, 0.5),
-                                 percentile(run->latency, 0.99), mean, is_seq ? recall : recall_pipe,
+                                 is_bulk ? bulk_predicted : predicted,
+                                 is_seq ? 1.0 : is_bulk ? bulk_speedup : speedup, percentile(run->latency, 0.5),
+                                 percentile(run->latency, 0.99), mean,
+                                 is_seq ? recall : is_bulk ? recall_bulk : recall_pipe,
                                  (long long)mismatch, (long long)seq_pipe_diff, index_mb,
                                  work_mb, (long long)budget_mb, budget.peak() / double(1 << 20),
                                  budget.measured_peak() / double(1 << 20), codes_mb, gpu_index_mb,
                                  gpu_peak_mb);
             }
-            std::printf("speedup measured %.3f  predicted %.3f  gpu index %.0f MiB peak %.0f MiB\n", speedup,
-                        predicted, gpu_index_mb, gpu_peak_mb);
+            std::printf("speedup over sequential %.3f (predicted %.3f), over bulk %.3f (predicted %.3f)  "
+                        "gpu index %.0f MiB peak %.0f MiB\n", speedup, predicted, bulk_speedup,
+                        bulk_predicted, gpu_index_mb, gpu_peak_mb);
             if (csv) std::fflush(csv);
             budget.report(stdout);
         }
