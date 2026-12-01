@@ -1,0 +1,4 @@
+
+Activation repair 2026-11-28T04:46:30.642915+00:00
+During the main phase, before the strict helper began, baseline_env.sh was atomically repaired to put CONDA_PREFIX/bin first in PATH and verify the actual Python prefix. The old Conda module reload could select base Python despite a Faiss CONDA_PREFIX.
+Recorded main provenance remains unchanged. Old script SHA256=e835fe9db7f43453cf062b0324824970794f073471aec0f991ada90b9dc0dd81; helper/future script SHA256=ce0fa0a67dd641c7e6cee7f518096b74108e38f6895f44e78e19b489cb1e90c3. Benchmark src files, timed search algorithms, allocation and parameters are unchanged. Full before/after scripts, diff, phase log and real nested-import proof are retained in activation_hotfix/.

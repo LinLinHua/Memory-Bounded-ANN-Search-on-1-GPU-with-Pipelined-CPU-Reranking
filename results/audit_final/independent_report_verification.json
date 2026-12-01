@@ -1,0 +1,986 @@
+{
+  "status": "passed",
+  "report": "/Users/suih/Documents/University of Southern California/EE-451/HS-Audit-2026-11-27/report-after.md",
+  "report_sha256": "778f163f80dba6ce31cde7a161eb62897e0dbbe7df0b1ad15ed7dd2e21b39e1f",
+  "checks": [
+    {
+      "name": "deep10m fixed table rows",
+      "passed": true,
+      "detail": "6"
+    },
+    {
+      "name": "deep10m fixed label Ours 8-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed values Ours 8-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed source Ours 8-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed label Faiss GPU IVF-SQ8",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed values Faiss GPU IVF-SQ8",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed source Faiss GPU IVF-SQ8",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed label Ours 4-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed values Ours 4-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed source Ours 4-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed label Faiss GPU IVF-SQ4",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed values Faiss GPU IVF-SQ4",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed source Faiss GPU IVF-SQ4",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed label Ours 1-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed values Ours 1-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed source Ours 1-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed label cuVS IVF-RaBitQ (1-bit quant4)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed values cuVS IVF-RaBitQ (1-bit quant4)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m fixed source cuVS IVF-RaBitQ (1-bit quant4)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.9, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.95, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.99, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.9, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.9, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.9, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.95, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.95, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.95, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.99, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.99, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget duplicate (0.99, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget table coverage",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget no fit (0.9, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget no fit (0.95, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget no fit (0.99, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget identity (0.9, '1/8')",
+      "passed": true,
+      "detail": "Ours 1-bit fused; np16, C1000 / Ours 1-bit fused"
+    },
+    {
+      "name": "deep10m budget values (0.9, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget identity (0.9, '1/4')",
+      "passed": true,
+      "detail": "Ours 4-bit fused; np16, C100 / Ours 4-bit fused"
+    },
+    {
+      "name": "deep10m budget values (0.9, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget identity (0.9, '1/2')",
+      "passed": true,
+      "detail": "Ours 4-bit fused; np16, C100 / Ours 4-bit fused"
+    },
+    {
+      "name": "deep10m budget values (0.9, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget identity (0.95, '1/8')",
+      "passed": true,
+      "detail": "Ours 1-bit fused; np32, C1000 / Ours 1-bit fused"
+    },
+    {
+      "name": "deep10m budget values (0.95, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget identity (0.95, '1/4')",
+      "passed": true,
+      "detail": "Ours 1-bit fused; np32, C1000 / Ours 1-bit fused"
+    },
+    {
+      "name": "deep10m budget values (0.95, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget identity (0.95, '1/2')",
+      "passed": true,
+      "detail": "Ours 1-bit fused; np32, C1000 / Ours 1-bit fused"
+    },
+    {
+      "name": "deep10m budget values (0.95, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget identity (0.99, '1/8')",
+      "passed": true,
+      "detail": "Ours 1-bit fused; np128, C1000 / Ours 1-bit fused"
+    },
+    {
+      "name": "deep10m budget values (0.99, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget identity (0.99, '1/4')",
+      "passed": true,
+      "detail": "cuVS ivf_pq_d4; np128, C100 / cuVS ivf_pq_d4"
+    },
+    {
+      "name": "deep10m budget values (0.99, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m budget identity (0.99, '1/2')",
+      "passed": true,
+      "detail": "cuVS ivf_pq_d4; np128, C100 / cuVS ivf_pq_d4"
+    },
+    {
+      "name": "deep10m budget values (0.99, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m stage row count",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m stage values 4 / 100",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m stage source 4 / 100",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "DEEP speedup bound 4 / 100",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m stage values 1 / 1000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m stage source 1 / 1000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "DEEP speedup bound 1 / 1000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.9, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.95, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.99, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.9, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.9, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.9, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.95, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.95, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.95, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.99, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.99, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m JSON budget (0.99, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed table rows",
+      "passed": true,
+      "detail": "7"
+    },
+    {
+      "name": "sift fixed label Ours 8-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed values Ours 8-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed source Ours 8-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed label Faiss GPU IVF-SQ8",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed values Faiss GPU IVF-SQ8",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed source Faiss GPU IVF-SQ8",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed label Ours 4-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed values Ours 4-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed source Ours 4-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed label Faiss GPU IVF-SQ4",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed values Faiss GPU IVF-SQ4",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed source Faiss GPU IVF-SQ4",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed label Ours 1-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed values Ours 1-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed source Ours 1-bit fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed label Ours 1-bit select",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed values Ours 1-bit select",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed source Ours 1-bit select",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed label cuVS IVF-RaBitQ (1-bit quant4)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed values cuVS IVF-RaBitQ (1-bit quant4)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift fixed source cuVS IVF-RaBitQ (1-bit quant4)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.9, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.95, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.99, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.9, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.9, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.9, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.95, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.95, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.95, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.99, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.99, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget duplicate (0.99, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget table coverage",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget no fit (0.9, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget no fit (0.95, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget no fit (0.99, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget identity (0.9, '1/8')",
+      "passed": true,
+      "detail": "Ours 1-bit fused; nprobe 16, C = 100 / Ours 1-bit fused"
+    },
+    {
+      "name": "sift budget values (0.9, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget identity (0.9, '1/4')",
+      "passed": true,
+      "detail": "Ours 1-bit select; nprobe 16, C = 100 / Ours 1-bit select"
+    },
+    {
+      "name": "sift budget values (0.9, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget identity (0.9, '1/2')",
+      "passed": true,
+      "detail": "Ours 1-bit select; nprobe 16, C = 100 / Ours 1-bit select"
+    },
+    {
+      "name": "sift budget values (0.9, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget identity (0.95, '1/8')",
+      "passed": true,
+      "detail": "Ours 1-bit fused; nprobe 64, C = 100 / Ours 1-bit fused"
+    },
+    {
+      "name": "sift budget values (0.95, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget identity (0.95, '1/4')",
+      "passed": true,
+      "detail": "Ours 4-bit fused; nprobe 32, C = 100 / Ours 4-bit fused"
+    },
+    {
+      "name": "sift budget values (0.95, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget identity (0.95, '1/2')",
+      "passed": true,
+      "detail": "Ours 4-bit fused; nprobe 32, C = 100 / Ours 4-bit fused"
+    },
+    {
+      "name": "sift budget values (0.95, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget no fit (0.99, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget identity (0.99, '1/4')",
+      "passed": true,
+      "detail": "Ours 4-bit fused; nprobe 64, C = 100 / Ours 4-bit fused"
+    },
+    {
+      "name": "sift budget values (0.99, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift budget identity (0.99, '1/2')",
+      "passed": true,
+      "detail": "Ours 1-bit select; nprobe 64, C = 1000 / Ours 1-bit select"
+    },
+    {
+      "name": "sift budget values (0.99, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift stage row count",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift stage values 4 / fused / 100",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift stage source 4 / fused / 100",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift stage values 1 / fused / 1000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift stage source 1 / fused / 1000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift stage values 1 / select / 1000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift stage source 1 / select / 1000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.9, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.95, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.99, '1/16')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.9, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.9, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.9, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.95, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.95, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.95, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.99, '1/8')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.99, '1/4')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift JSON budget (0.99, '1/2')",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m speed ratio count",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m speed ratio 8 fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m speed ratio 4 fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m speed ratio 1 fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift speed ratio count",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift speed ratio 8 fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift speed ratio 4 fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift speed ratio 1 fused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift speed ratio 1 select",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "DEEP close median lead",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "DEEP np32 stage-sum narrative 4",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "DEEP np32 stage-sum narrative 1",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "DEEP PQ lead and footprint narrative",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "DEEP code-size C1000 correction",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m model ratio 1.6144331066666666",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m model ratio 1.45203987",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m model ratio 4.662577079999999",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m model ratio 1.546988446907514",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m model ratio 1.3913793603855287",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m model ratio 4.467792964471854",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift model ratio 1.9224703406250003",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift model ratio 1.5887039750000003",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift model ratio 5.22423855",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift model ratio 1.8113746252138831",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift model ratio 1.496895950215737",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift model ratio 4.9223402543925365",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "DEEP CPU streaming prediction C100",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "DEEP CPU streaming prediction C1000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sift displayed MiB budgets",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deep10m displayed MiB budgets",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "completion metadata SIFT1M",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "completion metadata DEEP10M",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "report data source hash results/audit_deep_preview/candidate_points.csv",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "report data source hash results/audit_deep_preview/budget_deep10m.csv",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "report data source hash results/audit_deep_preview/global_budget_winners_deep10m.csv",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "report data source hash results/audit_deep_preview/fixed_parameter_comparison_deep10m.csv",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "report data source hash results/audit_deep_preview/model_deep10m.csv",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "report data source hash results/audit_deep_preview/preview_manifest.json",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "report data source hash results/audit_final/manifest.json",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "report data source hash results/audit_final/fixed_parameter_comparison.csv",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "report data source hash results/audit_final/global_budget_winners.csv",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "report data source hash results/audit_final/bandwidth_model.csv",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seven original image references",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Xinyi pending scope retained",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "completed job/count status",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "CPU plots skip scope retained",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "physical GPU scope retained",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "historical 16CPU diagnostics clearly scoped",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "current GPU completion language",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "issues": [],
+  "passed_checks": 195,
+  "total_checks": 195,
+  "scope": "Read-only numeric/table/provenance-scope QA of exported Google report; seven image references checked, not bitmap pixels."
+}

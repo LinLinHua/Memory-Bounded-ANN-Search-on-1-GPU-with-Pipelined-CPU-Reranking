@@ -1,0 +1,20 @@
+device memory with CUDA and cuBLAS loaded: 522 MB (the baseline)
+
+=== 1-bit  top-C select  index 232.0 MB  work buffers 651.5 MB
+nprobe=128 C=1000 scan_ms=  398.4 qps=   25098 (coarse 31.0, scan 185.3, select 173.0)  cand_recall=0.9923 R@10 no_rerank=0.3848 rerank=0.9922 cpu_rerank_ms=72.3  check: max_rel=0.0e+00 scan_mismatch=0 rerank_mismatch=0  gpu index 902 MB peak 902 MB
+
+budget_bytes=17179869184 peak_bytes=926358287 measured_peak_bytes=1207959552
+ALL CHECKS PASSED
+=== FAISS deep10m
+faiss 1.14.1, GPUs 1, OpenMP threads 12
+base 10000000 x 96, queries 10000, nlist 4096, batch 128
+coarse k-means: 4.6 s
+device memory with the CUDA context only: 556 MB (subtracted below)
+=== gpu_ivf_sq8: build 31.3 s, codes 916 MB, on GPU 972.0 MB
+nprobe=16  C=100  search_ms=   206.8 qps=    48355  R@10 no_rerank=0.9061 rerank=0.9172  peak 976.0 MB
+nprobe=32  C=100  search_ms=   332.3 qps=    30090  R@10 no_rerank=0.9501 rerank=0.9640  peak 980.0 MB
+nprobe=64  C=100  search_ms=   545.5 qps=    18332  R@10 no_rerank=0.9715 rerank=0.9875  peak 988.0 MB
+nprobe=128 C=100  search_ms=   967.0 qps=    10341  R@10 no_rerank=0.9793 rerank=0.9962  peak 1000.0 MB
+appended to results/audit_bench_14998177/compare_deep10m/faiss_b128.csv
+faiss 1.14.1, GPUs 1, OpenMP threads 12
+base 10000000 x 96, queries 10000, nlist 4096, batch 128

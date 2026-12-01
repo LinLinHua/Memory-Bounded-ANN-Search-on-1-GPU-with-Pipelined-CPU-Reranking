@@ -1,0 +1,2 @@
+algo,nlist,nprobe,C,nq,search_ms,qps,index_mb,build_s,recall10_no_rerank,recall10_rerank,batch,gpu_index_mb,gpu_peak_mb,rerank_timed,bits_per_dim,mode,cuvs,transfer,warmup,timing_version,memory_version
+ivf_rabitq_b1,4096,16,100,10000,238.007,42015.6,114.4,4.10,0.45428,0.87551,128,860.0,922.0,0,1,quant4,26.10.0,1,0,host_to_host_v2,context_cublas_v2

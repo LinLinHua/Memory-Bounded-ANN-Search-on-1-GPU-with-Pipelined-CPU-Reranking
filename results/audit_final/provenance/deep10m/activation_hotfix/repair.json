@@ -1,0 +1,13 @@
+{
+  "time_utc": "2026-11-28T04:46:30.642915+00:00",
+  "job": 14998177,
+  "phase": "Before strict helper invocation; main provenance retained unchanged",
+  "old_sha256": "e835fe9db7f43453cf062b0324824970794f073471aec0f991ada90b9dc0dd81",
+  "new_sha256": "ce0fa0a67dd641c7e6cee7f518096b74108e38f6895f44e78e19b489cb1e90c3",
+  "changed_paths": [
+    "/scratch1/hsui/ann-audit-20261127/scripts/baseline_env.sh",
+    "/project2/prasanna_933/ANN-ac/scripts/baseline_env.sh"
+  ],
+  "scope": "Shell interpreter selection only; benchmark source, timing boundary and CPU allocation unchanged",
+  "validation": "Real nested cuVS/Faiss imports and prefix checks passed, 1 CPU thread on login; no GPU search"
+}

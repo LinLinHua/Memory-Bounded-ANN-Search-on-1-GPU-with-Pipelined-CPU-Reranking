@@ -1,0 +1,13 @@
+algo,nlist,nprobe,C,nq,search_ms,qps,index_mb,build_s,recall10_no_rerank,recall10_rerank,device,rerank_timed,batch,threads,temp_mb,gpu_index_mb,gpu_peak_mb,pq_lut_fp16,faiss,pq_m,gpu_id_bits,transfer,timing_version,memory_version
+gpu_ivf_pq,1024,16,1000,10000,677.54,14759.3,61.0,6.91,0.84259,0.9342,gpu,0,128,12,0,76.0,296.0,1,1.14.1,64,32,1,host_to_host_v2,context_cublas_v2
+gpu_ivf_pq,1024,32,1000,10000,920.861,10859.4,61.0,6.91,0.86891,0.97978,gpu,0,128,12,0,76.0,396.0,1,1.14.1,64,32,1,host_to_host_v2,context_cublas_v2
+gpu_ivf_pq,1024,64,1000,10000,1028.147,9726.2,61.0,6.91,0.87678,0.99577,gpu,0,128,12,0,76.0,388.0,1,1.14.1,64,32,1,host_to_host_v2,context_cublas_v2
+gpu_ivf_pq,1024,128,1000,10000,1274.967,7843.3,61.0,6.91,0.87845,0.99924,gpu,0,128,12,0,76.0,390.0,1,1.14.1,64,32,1,host_to_host_v2,context_cublas_v2
+gpu_ivf_pq_d4,1024,16,1000,10000,678.657,14735.0,30.5,5.49,0.71227,0.9342,gpu,0,128,12,0,44.0,266.0,0,1.14.1,32,32,1,host_to_host_v2,context_cublas_v2
+gpu_ivf_pq_d4,1024,32,1000,10000,1072.82,9321.2,30.5,5.49,0.72779,0.97978,gpu,0,128,12,0,44.0,462.0,0,1.14.1,32,32,1,host_to_host_v2,context_cublas_v2
+gpu_ivf_pq_d4,1024,64,1000,10000,1347.454,7421.4,30.5,5.49,0.73229,0.99577,gpu,0,128,12,0,44.0,562.0,0,1.14.1,32,32,1,host_to_host_v2,context_cublas_v2
+gpu_ivf_pq_d4,1024,128,1000,10000,1515.451,6598.7,30.5,5.49,0.73314,0.99924,gpu,0,128,12,0,44.0,558.0,0,1.14.1,32,32,1,host_to_host_v2,context_cublas_v2
+gpu_ivf_pq_d8,1024,16,1000,10000,621.631,16086.7,15.3,5.0,0.56266,0.93419,gpu,0,128,12,0,30.0,188.0,0,1.14.1,16,32,1,host_to_host_v2,context_cublas_v2
+gpu_ivf_pq_d8,1024,32,1000,10000,802.173,12466.1,15.3,5.0,0.57185,0.97975,gpu,0,128,12,0,30.0,320.0,0,1.14.1,16,32,1,host_to_host_v2,context_cublas_v2
+gpu_ivf_pq_d8,1024,64,1000,10000,1267.643,7888.7,15.3,5.0,0.57394,0.99572,gpu,0,128,12,0,30.0,548.0,0,1.14.1,16,32,1,host_to_host_v2,context_cublas_v2
+gpu_ivf_pq_d8,1024,128,1000,10000,1427.728,7004.1,15.3,5.0,0.57419,0.99919,gpu,0,128,12,0,30.0,544.0,0,1.14.1,16,32,1,host_to_host_v2,context_cublas_v2

@@ -1,0 +1,140 @@
+{
+  "status": "passed",
+  "manifest_sha256": "e271128c61759f8582c37bd73b4d9d1db829fdb6abfca85165f10c01bb020aaf",
+  "source_archive_sha256": "6f53398157713a41b610b930998c17b12bc7c604ff37213e9933f4257ecab73c",
+  "rows": 216,
+  "csv_files": 86,
+  "provenance_files": 18,
+  "checks": [
+    {
+      "name": "manifest_hashes",
+      "passed": true,
+      "detail": "All 86 data CSV and 18 provenance entries match their published SHA-256 values."
+    },
+    {
+      "name": "recorded_source_hashes",
+      "passed": true,
+      "detail": "Every recorded benchmark source file matches the current private audit source."
+    },
+    {
+      "name": "complete_grids_and_metrics",
+      "passed": true,
+      "detail": "Both datasets independently have 43 CSVs / 108 unique expected rows; all metric, transfer, memory-version and component validation checks pass."
+    },
+    {
+      "name": "allocation_and_sources",
+      "passed": true,
+      "detail": "Main/helper metadata agree within each dataset; all methods share job/node/visible GPU/12-CPU allocation and EAGER loading. Both datasets use the same recorded benchmark source bytes."
+    },
+    {
+      "name": "physical_gpu_scope",
+      "passed": true,
+      "detail": "Both jobs used b11-09 with A40/driver580.159.04, but different physical GPU UUIDs; common physical GPU is asserted within each dataset only."
+    },
+    {
+      "name": "supplemental_cpp_proof",
+      "passed": true,
+      "detail": "Both non-startup supplements match current .cpp bytes and the original preserved snapshot of commit66064eb; Makefile/ll.mk hashes also match current files."
+    },
+    {
+      "name": "hotfix_and_environment_evidence",
+      "passed": true,
+      "detail": "DEEP old-main/new-helper baseline activation hashes are acknowledged by the preserved note/repair archive and real import proof; both datasets include explicit Faiss/cuVS environment locks."
+    },
+    {
+      "name": "cpu_postprocessing_scope",
+      "passed": true,
+      "detail": "CPU job15006098 provenance records exit0 and plots skipped. Local figures generated afterward are separate outputs, not proof of server Matplotlib availability."
+    },
+    {
+      "name": "no_obsolete_inputs",
+      "passed": true,
+      "detail": "Every selected source path uses only complete SIFT15006097 or DEEP14998177 runs; no failed SIFT14998176 or grouped/historical14992832 data files are selected."
+    }
+  ],
+  "datasets": {
+    "sift": {
+      "rows": 108,
+      "csv_files": 43,
+      "family_counts": {
+        "ours": 32,
+        "faiss": 36,
+        "cuvs": 32,
+        "rabitq": 8
+      },
+      "own_min_checked_queries": 200,
+      "own_max_scan_relative_error": 1.104e-06,
+      "own_scan_mismatches": 0,
+      "own_rerank_mismatches": 0
+    },
+    "deep10m": {
+      "rows": 108,
+      "csv_files": 43,
+      "family_counts": {
+        "ours": 32,
+        "faiss": 36,
+        "cuvs": 32,
+        "rabitq": 8
+      },
+      "own_min_checked_queries": 200,
+      "own_max_scan_relative_error": 1.055e-06,
+      "own_scan_mismatches": 0,
+      "own_rerank_mismatches": 0
+    }
+  },
+  "allocations": {
+    "sift": {
+      "SLURM_JOB_ID": "15006097",
+      "SLURM_CPUS_PER_TASK": "12",
+      "OMP_NUM_THREADS": "12",
+      "CUDA_VISIBLE_DEVICES": "0",
+      "SLURM_JOB_NODELIST": "b11-09",
+      "CUDA_MODULE_LOADING": "EAGER",
+      "DATASETS": "sift"
+    },
+    "deep10m": {
+      "SLURM_JOB_ID": "14998177",
+      "SLURM_CPUS_PER_TASK": "12",
+      "OMP_NUM_THREADS": "12",
+      "CUDA_VISIBLE_DEVICES": "0",
+      "SLURM_JOB_NODELIST": "b11-09",
+      "CUDA_MODULE_LOADING": "EAGER",
+      "DATASETS": "deep10m"
+    }
+  },
+  "gpu_inventory": {
+    "sift": [
+      "NVIDIA A40, GPU-3a067b83-9e6b-0685-b881-eec11a9b16c2, 580.159.04, 46068 MiB"
+    ],
+    "deep10m": [
+      "NVIDIA A40, GPU-d2a0859f-b0bf-8def-7a88-f2767adf07cb, 580.159.04, 46068 MiB"
+    ]
+  },
+  "cpp_original_sha256": {
+    "src/bench_cpu_rerank.cpp": "ddc7ec3ae50af10721f5a8a25aa5f71388c7f04c5338babd95412acf1122b30f",
+    "src/cpu_rerank.cpp": "46773cb7d0e7a2d88b7d81c99a8257fe906b62eb4d009f6473e7ce5c9a83cd97",
+    "src/serial_bruteforce.cpp": "7022380eea41f70344e790c39b42dd3cdc20b5a32469852fe8891cc6aa658ff9",
+    "src/stream_triad.cpp": "1b4beea39269a4fc61cc291c22f8a5ad5a3ffd41e87e3f3cb61f91e61b4d82e7"
+  },
+  "binary_hash_scope": {
+    "sift": {
+      "build/15006097_audit/bench_scan": {
+        "recorded_sha256": "6449e541e2d3603afc8fdcf4f0702e621c065f1fccfade93170162cc6add52d0",
+        "local_binary_available": false
+      }
+    },
+    "deep10m": {
+      "build/14998177_audit/bench_scan": {
+        "recorded_sha256": "6cd2e40b507a5ccca56e304428b3665609d2c7e09837bd7885a43fa2a8c12cbe",
+        "local_binary_available": false
+      }
+    }
+  },
+  "limitations": [
+    "Candidate QPS excludes exact CPU rerank and pipeline.",
+    "Peak memory is sampled incremental search footprint, not full program footprint or an instantaneous hard-cap proof.",
+    "Source supplements are explicitly non-startup captures; SIFT supplement was captured while its job was running, DEEP after completion.",
+    "Binary digests are preserved in supplements; absent local binary files were not independently reread.",
+    "Local postprocessing figures are outside the immutable 86-CSV/18-provenance manifest and were not visually reviewed by this verification."
+  ]
+}
