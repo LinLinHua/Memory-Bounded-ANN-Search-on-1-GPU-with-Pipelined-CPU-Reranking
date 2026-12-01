@@ -76,7 +76,13 @@ double peak_during(F fn) {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
         }
     });
-    fn();
+    try {
+        fn();
+    } catch (...) {
+        done = true;
+        sampler.join();
+        throw;
+    }
     done = true;
     sampler.join();
     return std::max(peak.load(), used_mb());
@@ -87,7 +93,11 @@ double recall_at_10(const std::vector<int64_t>& ids, int64_t width, const std::v
     int64_t hits = 0;
     for (int64_t q = 0; q < nq; q++) {
         std::unordered_set<int64_t> truth(gt.begin() + q * kgt, gt.begin() + q * kgt + 10);
-        for (int64_t j = 0; j < std::min<int64_t>(10, width); j++) hits += truth.count(ids[q * width + j]);
+        std::unordered_set<int64_t> found;
+        for (int64_t j = 0; j < std::min<int64_t>(10, width); j++) {
+            const auto id = ids[q * width + j];
+            if (id >= 0 && found.insert(id).second) hits += truth.count(id);
+        }
     }
     return double(hits) / (10.0 * nq);
 }
@@ -101,9 +111,10 @@ std::vector<int64_t> exact_rerank(const std::vector<float>& base, const std::vec
         std::vector<std::pair<float, int64_t>> scored;
         scored.reserve(C);
         const float* qv = &queries[q * d];
+        std::unordered_set<int64_t> seen;
         for (int64_t j = 0; j < C; j++) {
             const int64_t id = cand[q * C + j];
-            if (id < 0) continue;
+            if (id < 0 || id >= static_cast<int64_t>(base.size()) / d || !seen.insert(id).second) continue;
             const float* x = &base[id * d];
             float s = 0;
             for (int64_t t = 0; t < d; t++) s += (qv[t] - x[t]) * (qv[t] - x[t]);
@@ -112,6 +123,22 @@ std::vector<int64_t> exact_rerank(const std::vector<float>& base, const std::vec
         const size_t keep = std::min<size_t>(10, scored.size());
         std::partial_sort(scored.begin(), scored.begin() + keep, scored.end());
         for (size_t j = 0; j < keep; j++) out[q * 10 + j] = scored[j].second;
+    }
+    return out;
+}
+
+// cuVS returns an unordered top-C set. Sort by its estimated distances before
+// evaluating the unrefined top 10; this is quality analysis, outside the timer.
+std::vector<int64_t> approximate_top10(const std::vector<int64_t>& cand,
+                                      const std::vector<float>& estimates, int64_t C, int64_t nq) {
+    std::vector<int64_t> out(nq * 10, -1);
+    for (int64_t q = 0; q < nq; ++q) {
+        std::vector<std::pair<float, int64_t>> scored;
+        for (int64_t j = 0; j < C; ++j)
+            if (cand[q * C + j] >= 0) scored.emplace_back(estimates[q * C + j], cand[q * C + j]);
+        const auto keep = std::min<size_t>(10, scored.size());
+        std::partial_sort(scored.begin(), scored.begin() + keep, scored.end());
+        for (size_t j = 0; j < keep; ++j) out[q * 10 + j] = scored[j].second;
     }
     return out;
 }
@@ -141,12 +168,17 @@ int main(int argc, char** argv) {
         const bool warmup = args.num("warmup", 0) != 0;  // 1: throwaway index before the baseline (hides ~640 MB of cuVS workspace; ablation only)
         const rq::search_mode mode = parse_mode(mode_name);
         args.reject_unknown();
+        if (reps < 1 || nlist < 1 || batch_arg < 0 || bits_list.empty() ||
+            nprobe_list.empty() || c_list.empty()) throw std::runtime_error("invalid search parameters");
+        for (auto bits : bits_list) if (bits < 1 || bits > 9) throw std::runtime_error("bits must be 1..9");
+        for (auto np : nprobe_list) if (np < 1 || np > nlist) throw std::runtime_error("nprobe must be 1..nlist");
+        for (auto C : c_list) if (C < 10) throw std::runtime_error("C must be at least 10");
 
         int64_t n, d, nq, dq, ngt, kgt;
         auto base = load_vectors<float>(base_path, n, d);
         auto queries = load_vectors<float>(query_path, nq, dq);
         auto gt = load_vectors<int32_t>(gt_path, ngt, kgt);
-        if (dq != d || ngt < nq) throw std::runtime_error("query / ground-truth shapes do not match");
+        if (dq != d || ngt < nq || kgt < 10 || nq < 1) throw std::runtime_error("query / ground-truth shapes do not match");
         const int64_t batch = (batch_arg <= 0 || batch_arg > nq) ? nq : batch_arg;
         const std::string cuvs_version = CUVS_VERSION;
         std::printf("cuvs %s, base %lld x %lld, queries %lld, nlist %lld, batch %lld, mode %s\n",
@@ -171,7 +203,8 @@ int main(int argc, char** argv) {
 
         FILE* csv = open_csv(csv_path,
                              "algo,nlist,nprobe,C,nq,search_ms,qps,index_mb,build_s,recall10_no_rerank,"
-                             "recall10_rerank,batch,gpu_index_mb,gpu_peak_mb,rerank_timed,bits_per_dim,mode,cuvs");
+                             "recall10_rerank,batch,gpu_index_mb,gpu_peak_mb,rerank_timed,bits_per_dim,mode,cuvs,"
+                             "transfer,warmup,timing_version,memory_version");
 
         auto queries_d = raft::make_device_matrix<float, int64_t>(handle, nq, d);
         float* queries_pinned = nullptr;  // where each timed search starts when transfer is on
@@ -180,6 +213,7 @@ int main(int argc, char** argv) {
         if (!transfer) raft::copy(queries_d.data_handle(), queries_pinned, nq * d, stream);
         raft::resource::sync_stream(handle);
 
+        const double query_allocation_mb = used_mb() - context_mb;
         if (warmup) {  // throwaway warm-up on the first 100,000 vectors: cuVS's one-time setup goes into the baseline
             const int64_t wn = std::min<int64_t>(n, 100000), wq = std::min<int64_t>(nq, 128);
             rq::index_params wp;
@@ -198,8 +232,10 @@ int main(int argc, char** argv) {
             raft::resource::sync_stream(handle);
         }
         CUDA_OK(cudaDeviceSynchronize());
-        const double base_mb = used_mb();
-        std::printf("device memory after the warm-up: %.0f MB (the baseline subtracted below)\n", base_mb);
+        // Query buffers are resident search memory and must not be subtracted.
+        const double base_mb = warmup ? used_mb() - query_allocation_mb : context_mb;
+        std::printf("device baseline excluding query buffers: %.0f MB%s\n", base_mb,
+                    warmup ? " (warm-up ablation)" : "");
 
         for (int64_t bits : bits_list) {
             rq::index_params ip;
@@ -223,6 +259,7 @@ int main(int argc, char** argv) {
                     sp.n_probes = static_cast<uint32_t>(nprobe);
                     sp.mode = mode;
                     std::vector<int64_t> cand(nq * C);
+                    std::vector<float> estimates(nq * C);
                     auto nbr_d = raft::make_device_matrix<int64_t, int64_t>(handle, batch, C);
                     auto dist_d = raft::make_device_matrix<float, int64_t>(handle, batch, C);
                     auto search_all = [&] {
@@ -236,6 +273,7 @@ int main(int argc, char** argv) {
                                        raft::make_device_matrix_view<int64_t, int64_t>(nbr_d.data_handle(), b, C),
                                        raft::make_device_matrix_view<float, int64_t>(dist_d.data_handle(), b, C));
                             raft::copy(cand.data() + off * C, nbr_d.data_handle(), b * C, stream);
+                            raft::copy(estimates.data() + off * C, dist_d.data_handle(), b * C, stream);
                             raft::resource::sync_stream(handle);
                         }
                     };
@@ -249,18 +287,19 @@ int main(int argc, char** argv) {
                     const double ms = median(times);
                     // Index, queries and output buffers are all on the device during the search.
                     const double peak_mb = peak_during(search_all) - base_mb;
-                    const double no_rerank = recall_at_10(cand, C, gt, kgt, nq);
+                    const double no_rerank = recall_at_10(approximate_top10(cand, estimates, C, nq), 10, gt, kgt, nq);
                     const double reranked = recall_at_10(exact_rerank(base, queries, d, cand, C, nq), 10, gt, kgt, nq);
                     const double qps = nq / (ms / 1e3);
                     std::printf("nprobe=%-3lld C=%-4lld search_ms=%8.1f qps=%9.0f  R@10 no_rerank=%.4f "
                                 "rerank=%.4f  peak %.1f MB\n", (long long)nprobe, (long long)C, ms, qps,
                                 no_rerank, reranked, peak_mb);
                     if (csv) {
-                        std::fprintf(csv, "%s,%lld,%lld,%lld,%lld,%.3f,%.1f,%.1f,%.2f,%.5f,%.5f,%lld,%.1f,%.1f,0,%lld,%s,%s\n",
+                        std::fprintf(csv, "%s,%lld,%lld,%lld,%lld,%.3f,%.1f,%.1f,%.2f,%.5f,%.5f,%lld,%.1f,%.1f,0,%lld,%s,%s,%d,%d,%s,context_cublas_v2\n",
                                      algo.c_str(), (long long)nlist, (long long)nprobe, (long long)C, (long long)nq,
                                      ms, qps, index_mb, build_s, no_rerank, reranked,
                                      (long long)(batch_arg <= 0 ? 0 : batch), gpu_index_mb, peak_mb,
-                                     (long long)bits, mode_name.c_str(), cuvs_version.c_str());
+                                     (long long)bits, mode_name.c_str(), cuvs_version.c_str(), int(transfer), int(warmup),
+                                     transfer ? "host_to_host_v2" : "device_query_v2");
                         std::fflush(csv);
                     }
                 }
