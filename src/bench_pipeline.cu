@@ -37,6 +37,8 @@
 //   scan thread uses).
 
 #include <omp.h>
+#include <pthread.h>
+#include <sched.h>
 
 #include <algorithm>
 #include <atomic>
@@ -104,6 +106,20 @@ struct RunResult {
 };
 
 int64_t num_batches(const Workload& w) { return (w.nq + w.batch - 1) / w.batch; }
+
+// With OMP_PROC_BIND set (scripts/env.sh), the OpenMP runtime binds the main thread to the first
+// place before main() runs, and a std::thread inherits that binding: the scan thread would share
+// core 0 with rerank thread 0 while the place left free for it stays idle. Bind it to the first
+// place the rerank team of `team` threads does not use; without places, leave it unbound.
+void bind_to_spare_place(int team) {
+    if (omp_get_num_places() <= team) return;
+    std::vector<int> ids(omp_get_place_num_procs(team));
+    omp_get_place_proc_ids(team, ids.data());
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    for (const int id : ids) CPU_SET(id, &set);
+    pthread_setaffinity_np(pthread_self(), sizeof(set), &set);
+}
 
 RerankArgs rerank_args(const Workload& w, int64_t q0, int64_t nqb, const int32_t* cand) {
     return RerankArgs{w.base, w.queries + q0 * w.d, cand, w.d, nqb, w.C, kRecallK, w.prefetch};
@@ -178,9 +194,11 @@ RunResult run_pipelined(IvfScanner& scanner, const Workload& w, std::vector<int3
     bool failed = false;
     std::exception_ptr scan_error;
 
+    const int team = omp_get_max_threads();  // the rerank team size set in main()
     const auto t0 = Clock::now();
     std::thread scan_thread([&] {
         try {
+            bind_to_spare_place(team);
             CUDA_CHECK(cudaSetDevice(0));
             for (int64_t b = 0; b < nb; b++) {
                 const int s = static_cast<int>(b % 2);
