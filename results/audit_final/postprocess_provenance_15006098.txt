@@ -1,0 +1,23 @@
+Sat Nov 28 05:30:16 UTC 2026
+b11-09.hpc.usc.edu
+SLURM_JOB_ID=15006098
+SLURM_CPUS_PER_TASK=1
+SIFT_RUN=results/audit_bench_15006097
+DEEP_RUN=results/audit_bench_14998177
+OUTPUT=/project2/prasanna_933/ANN-ac/results/audit_final
+175a98a962fa1638af41e8cbc6bfa2762831f11d00ddc85159713385f2556551  scripts/audit_postprocess.sbatch
+41c33bda304afd637b9ee2c5e60a6e7bd5e0b3430adebb25833ab889e157d9e5  scripts/curate_hs_audit.py
+7ac54c70ec9653d7fd7d0c848cc39581b36478eda7011c4cfa4af9f72bb978f2  scripts/summarize_hs_audit.sh
+32d150c41d70bdd05eeffb22e90c5bd64d189956ee691c15297505a05483dea0  scripts/budget_fit.py
+8363800dc33a2f44f8c96ba477dc922b03e36b1ad710fd3fb34a26462a3b0292  scripts/bandwidth_model.py
+ba2d2aca47d443489e0f4708de68e0eec882b7ee641641956213b2626757dc22  scripts/report_audit_results.py
+2ef1566d78398ee9c7c822493b82995be342c8190f166f6aed79498d2e54701e  scripts/plot_audit_analysis.py
+7431e1bf42c44004b19664be61649ad80f2f6871ff91660a5c72236e4c0a4099  docs/audit_calibration/bandwidth_a40.csv
+577c97a82c5048731bed4e4a3acc69bcc2472d4238b3da99d886879ca7993b71  docs/audit_calibration/rerank_cpu_prefetch_sift.csv
+/scratch1/hsui/ann-audit-20261127/envs/faiss/bin/python3
+3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'matplotlib'
+plots=skipped: Matplotlib unavailable in existing Faiss environment
+exit_status=0

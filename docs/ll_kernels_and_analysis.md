@@ -1,5 +1,20 @@
 # GPU Kernels and Analysis (LL)
 
+> Historical analysis note (HS audit, 2026-11-27): the performance numbers below
+> describe the Day 7–12 jobs listed in section 7. They are retained as kernel
+> development history, not the final audited cross-library comparison. Later
+> work standardized host-query-to-host-candidate timing and sampled peak device
+> memory, corrected RaBitQ candidate ordering/transfer/query-memory accounting,
+> and isolated configurations to avoid retained library workspace. Thus the
+> old PQ speed ratios, work-buffer sizes and “8% faster/slower” conclusions must
+> not be combined with the new comparison grid. A common recall target also
+> does not imply identical measured recall. New complete per-dataset runs are
+> tracked in `hs_audit_20261127.md`; no new result is assumed here while they run.
+> All QPS in this chapter concerns the GPU candidate stage and excludes exact
+> CPU reranking. The end-to-end pipeline, latency and scaling remain separate
+> unfinished XJ tasks. GPU/CPU memory columns named MB are MiB; raw DEEP10M FP32
+> payload is 3.84 decimal GB (3,662.109375 MiB), not 3.66 decimal GB.
+
 This chapter covers the GPU side of the search: what each kernel does, how fast it runs, where the
 time goes, and how it compares with NVIDIA cuVS. All numbers come from one NVIDIA A40 (CARC node
 b11-09) with 10,000 queries. Job IDs are listed at the end.

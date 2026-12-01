@@ -1,0 +1,15 @@
+Sat Nov 28 04:45:35 UTC 2026
+discovery2.hpc.usc.edu
+ce0fa0a67dd641c7e6cee7f518096b74108e38f6895f44e78e19b489cb1e90c3  scripts/baseline_env.sh
+c6769f590dcff80ea168c50bc69c0c8dd21b4a2998062217376d23825e5a2232  scripts/module_init.sh
+REQUESTED=cuvs CONDA_PREFIX=/scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/cuvs PYTHON=/scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/cuvs/bin/python
+PREFIX_AND_IMPORT_PASS cuvs /scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/cuvs 26.10.00
+REQUESTED=faiss CONDA_PREFIX=/scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/faiss PYTHON=/scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/faiss/bin/python
+PREFIX_AND_IMPORT_PASS faiss /scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/faiss 1.14.1
+REQUESTED=cuvs CONDA_PREFIX=/scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/cuvs PYTHON=/scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/cuvs/bin/python
+PREFIX_AND_IMPORT_PASS cuvs /scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/cuvs 26.10.00
+REQUESTED=faiss CONDA_PREFIX=/scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/faiss PYTHON=/scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/faiss/bin/python
+PREFIX_AND_IMPORT_PASS faiss /scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/faiss 1.14.1
+REQUESTED=cuvs CONDA_PREFIX=/scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/cuvs PYTHON=/scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/cuvs/bin/python
+PREFIX_AND_IMPORT_PASS cuvs /scratch1/hsui/ann-audit-20261127/activation-proof-20261127/envs/cuvs 26.10.00
+ALL NESTED ACTIVATION CHECKS PASSED

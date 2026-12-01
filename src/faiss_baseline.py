@@ -70,11 +70,14 @@ def recall_at_10(ids, gt):
 
 def exact_rerank(base, queries, cand, k=10):
     """Exact distances for each query's candidates, then the k closest (CPU, not timed)."""
-    out = np.empty((len(queries), k), dtype=np.int64)
+    out = np.full((len(queries), k), -1, dtype=np.int64)
     for i, (q, c) in enumerate(zip(queries, cand)):
-        c = c[c >= 0]
+        # Libraries use -1, UINT_MAX or an out-of-range ID for empty slots.
+        # Deduplicate before selecting, so one candidate cannot occupy several ranks.
+        c = np.unique(c[(c >= 0) & (c < len(base))])
         dist = ((base[c] - q) ** 2).sum(1)
-        out[i] = c[np.argsort(dist)[:k]]
+        keep = c[np.lexsort((c, dist))[:k]]
+        out[i, :len(keep)] = keep
     return out
 
 
@@ -183,6 +186,10 @@ def append_row(path, row):
         return
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     new = not os.path.exists(path) or os.path.getsize(path) == 0
+    if not new:
+        with open(path, newline="") as f:
+            if next(csv.reader(f)) != list(row):
+                raise ValueError(f"CSV schema changed: use a new output file instead of {path}")
     with open(path, "a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=row.keys())
         if new:
@@ -221,6 +228,8 @@ def main():
     p.add_argument("--csv", default="")
     a = p.parse_args()
 
+    if a.reps < 1 or a.batch < 0 or any(c < 10 for c in map(int, a.C.split(","))):
+        p.error("--reps must be positive, --batch nonnegative and every --C at least 10")
     algos = a.algo.split(",")
     for algo in algos:
         if algo not in KNOWN_ALGOS:
@@ -322,7 +331,8 @@ def main():
                     temp_mb=a.temp_mb, gpu_index_mb=gpu_index_mb, gpu_peak_mb=peak,
                     pq_lut_fp16=int(lut_fp16), faiss=faiss.__version__,
                     pq_m=d // PQ_DIVISOR[encoding] if encoding in PQ_DIVISOR else "",
-                    gpu_id_bits=(64 if a.ids64 else 32) if device == "gpu" else ""))
+                    gpu_id_bits=(64 if a.ids64 else 32) if device == "gpu" else "",
+                    transfer=1, timing_version="host_to_host_v2", memory_version="context_cublas_v2"))
 
         if device == "gpu":
             del index, gpu_index

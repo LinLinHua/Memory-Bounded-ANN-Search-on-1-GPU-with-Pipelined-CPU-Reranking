@@ -1,0 +1,54 @@
+{
+  "manifest_sha256": "b6c8fad50419f840edc2c9194fa4f3a86c18adcf461f2897ce26113c5eb54673",
+  "files": [
+    {
+      "file": "data/deep10m/base.10M.fbin",
+      "rows": 10000000,
+      "dimensions": 96,
+      "bytes": 3840000008,
+      "sha256": "a8653d77b20e63434f4ff9ac5607a3f24c98e5a3ceb7fc6e90abeb5bcf8b5c7e",
+      "status": "passed: identical to original finite-checked manifest"
+    },
+    {
+      "file": "data/deep10m/query.public.10K.fbin",
+      "rows": 10000,
+      "dimensions": 96,
+      "bytes": 3840008,
+      "sha256": "8438fc763f14e0f9741fda15b3e11215aef089ce17d1ad47d53b52a7c9fda5bb",
+      "status": "passed: identical to original finite-checked manifest"
+    },
+    {
+      "file": "data/sift/sift_base.fvecs",
+      "rows": 1000000,
+      "dimensions": 128,
+      "bytes": 516000000,
+      "sha256": "21f66e2975057b5728ba56de1c825bac4f4d89d596609ae985741c6242631816",
+      "status": "passed"
+    },
+    {
+      "file": "data/sift/sift_query.fvecs",
+      "rows": 10000,
+      "dimensions": 128,
+      "bytes": 5160000,
+      "sha256": "f7fc9be140accdfd64116c2fa2365ecdb69b8f084970c6b0532db5ff79ac8fdc",
+      "status": "passed"
+    },
+    {
+      "file": "data/sift/sift_groundtruth.ivecs",
+      "rows": 10000,
+      "dimensions": 100,
+      "bytes": 4040000,
+      "sha256": "2b71de0a8d5a83e6a84eec3e23fb8b611d8801dd9b3a6cd62f070ab65ea65f4f",
+      "status": "passed"
+    },
+    {
+      "file": "data/deep10m/deep10m_groundtruth.ivecs",
+      "rows": 10000,
+      "dimensions": 100,
+      "bytes": 4040000,
+      "sha256": "cecff477694bf2737e7a89e49a18c47950ce6a615bc3ad0f76d0ee167ea7a35a",
+      "status": "passed"
+    }
+  ],
+  "scope": "Local integrity/structure; source authenticity is not independently reverified."
+}

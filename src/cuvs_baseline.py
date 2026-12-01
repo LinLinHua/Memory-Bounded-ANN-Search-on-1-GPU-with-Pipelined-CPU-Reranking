@@ -55,11 +55,14 @@ def recall_at_10(ids, gt):
 
 def exact_rerank(base, queries, cand, k=10):
     """Exact distances for each query's candidates, then the k closest (CPU, not timed)."""
-    out = np.empty((len(queries), k), dtype=np.int64)
+    out = np.full((len(queries), k), -1, dtype=np.int64)
     for i, (q, c) in enumerate(zip(queries, cand)):
-        c = c[c >= 0]
+        # Libraries use -1, UINT_MAX or an out-of-range ID for empty slots.
+        # Deduplicate before selecting, so one candidate cannot occupy several ranks.
+        c = np.unique(c[(c >= 0) & (c < len(base))])
         dist = ((base[c] - q) ** 2).sum(1)
-        out[i] = c[np.argsort(dist)[:k]]
+        keep = c[np.lexsort((c, dist))[:k]]
+        out[i, :len(keep)] = keep
     return out
 
 
@@ -159,9 +162,14 @@ def main():
     gt = load(a.gt, np.int32)[: len(queries)]
     n, d = base.shape
     print(f"base {n} x {d}, queries {len(queries)}, nlist {a.nlist}")
-    base_gpu, queries_gpu = cp.asarray(base), cp.asarray(queries)
-    _ = cp.ones((32, 32), cp.float32) @ cp.ones((32, 32), cp.float32)  # load cuBLAS before the baseline
+    if a.reps < 1 or a.batch < 0 or a.transfer not in (0, 1) or any(c < 10 for c in map(int, a.C.split(","))):
+        p.error("invalid repetitions, batch, transfer or C (C must be at least 10)")
+    warm = cp.ones((32, 32), cp.float32) @ cp.ones((32, 32), cp.float32)
     cp.cuda.Device().synchronize()
+    del warm
+    cp.get_default_memory_pool().free_all_blocks()
+    context_mb = used_mb()
+    queries_gpu = None if a.transfer else cp.asarray(queries)
     queries_pinned = cupyx.empty_pinned(queries.shape, dtype=np.float32)
     queries_pinned[...] = queries
     search_queries = queries_pinned if a.transfer else queries_gpu
@@ -175,7 +183,10 @@ def main():
             p.error(f"unknown algo {algo}; expected ivf_flat or one of {','.join(pq_div)}")
         cp.get_default_memory_pool().free_all_blocks()
         cp.cuda.Device().synchronize()
-        before = used_mb()
+        # The base copy is temporary construction input, not resident search data.
+        # Include all resident query and search buffers above the context-only baseline.
+        before = context_mb
+        base_gpu = cp.asarray(base)
         t0 = time.perf_counter()
         if algo in pq_div:
             module = ivf_pq
@@ -188,6 +199,7 @@ def main():
             index_mb = n * d * 4 / 2**20
         cp.cuda.Device().synchronize()
         build_s = time.perf_counter() - t0
+        del base_gpu
         cp.get_default_memory_pool().free_all_blocks()
         gpu_index_mb = used_mb() - before
         print(f"=== {algo}: build {build_s:.1f} s, codes {index_mb:.0f} MB, on GPU {gpu_index_mb:.0f} MB")
@@ -201,7 +213,11 @@ def main():
                 peak, samples = peak_used_mb(
                     lambda: batched_search(module, params, index, search_queries, C, a.batch, a.transfer))
                 gpu_peak_mb = peak - before
-                cand = cp.asnumpy(cp.asarray(ids)).astype(np.int64)
+                cand = np.asarray(ids).astype(np.int64) if a.transfer else cp.asnumpy(cp.asarray(ids)).astype(np.int64)
+                estimated = np.asarray(dist) if a.transfer else cp.asnumpy(cp.asarray(dist))
+                # The top-C API need not return candidates in distance order.
+                order = np.argsort(estimated, axis=1, kind="stable")
+                cand = np.take_along_axis(cand, order, axis=1)
                 no_rerank = recall_at_10(cand, gt)
                 reranked = recall_at_10(exact_rerank(base, queries, cand), gt)
                 qps = len(queries) / (ms / 1e3)
@@ -213,7 +229,10 @@ def main():
                                  build_s=round(build_s, 2), recall10_no_rerank=round(no_rerank, 5),
                                  recall10_rerank=round(reranked, 5), batch=a.batch, transfer=a.transfer,
                                  codes_mb=round(index_mb, 1), gpu_index_mb=round(gpu_index_mb, 1),
-                                 gpu_peak_mb=round(gpu_peak_mb, 1)))
+                                 gpu_peak_mb=round(gpu_peak_mb, 1), rerank_timed=0,
+                                 timing_version="host_to_host_v2" if a.transfer else "device_only",
+                                 memory_version="context_cublas_v2"))
+                del dist, ids
         del index  # release it before the next index's memory baseline
         gc.collect()
 

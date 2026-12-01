@@ -28,6 +28,9 @@
 #include <cmath>
 #include <cstdio>
 #include <thread>
+#include <unordered_map>
+#include <unordered_set>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -58,7 +61,15 @@ double recall_in(const int32_t* rows, int64_t stride, int64_t width, const int32
 // CPU version of the scan for one query: same probes, same estimator, sorted.
 // Returns (estimate, original id) pairs, at most C of them.
 std::vector<std::pair<float, int32_t>> reference_scan(const IvfIndex& ix, const float* q, int bits,
-                                                      int nprobe, int C) {
+                                                      int nprobe, int C, const int32_t* returned_ids,
+                                                      std::vector<float>& returned_estimates) {
+    // Track estimates for the actual returned IDs, including legitimate boundary ties
+    // that need not occur in the reference top-C when its ID tie-break differs.
+    returned_estimates.assign(C, std::numeric_limits<float>::quiet_NaN());
+    std::unordered_map<int32_t, int> returned_rank;
+    returned_rank.reserve(C);
+    for (int c = 0; c < C; c++)
+        if (returned_ids[c] >= 0) returned_rank.emplace(returned_ids[c], c);
     const int64_t d = ix.d;
     std::vector<std::pair<float, int32_t>> lists(ix.nlist);
     for (int64_t l = 0; l < ix.nlist; l++) {
@@ -136,6 +147,8 @@ std::vector<std::pair<float, int32_t>> reference_scan(const IvfIndex& ix, const 
                 }
             }
             all.push_back({est, ix.ids[row]});
+            const auto found = returned_rank.find(ix.ids[row]);
+            if (found != returned_rank.end()) returned_estimates[found->second] = est;
         }
     }
     const int64_t keep = std::min<int64_t>(C, all.size());
@@ -156,16 +169,23 @@ CheckResult check_scan(const IvfIndex& ix, const float* queries, int64_t nc, int
     int64_t mismatch = 0;
 #pragma omp parallel for schedule(dynamic, 1) reduction(max : max_rel) reduction(+ : mismatch)
     for (int64_t q = 0; q < nc; q++) {
-        const auto ref = reference_scan(ix, queries + q * ix.d, bits, nprobe, C);
+        std::vector<float> returned_estimates;
+        const auto ref = reference_scan(ix, queries + q * ix.d, bits, nprobe, C,
+                                        ids + q * C, returned_estimates);
         for (int64_t c = 0; c < C; c++) {
             if (c >= static_cast<int64_t>(ref.size())) {  // padding
-                if (ids[q * C + c] != -1) mismatch++;
+                if (ids[q * C + c] != -1 || est[q * C + c] != std::numeric_limits<float>::infinity()) mismatch++;
                 continue;
             }
             const double g = est[q * C + c], want = ref[c].first;
-            const double rel = std::fabs(g - want) / std::max(std::fabs(want), 1e-6);
+            const double own = returned_estimates[c];
+            const double rank_rel = std::fabs(g - want) / std::max(std::fabs(want), 1e-6);
+            const double id_rel = std::fabs(g - own) / std::max(std::fabs(own), 1e-6);
+            const double rel = std::max(rank_rel, id_rel);
             max_rel = std::max(max_rel, rel);
-            if (rel > kTolerance) mismatch++;
+            // A correct distance paired with an unrelated, duplicate, unprobed or invalid
+            // ID must fail. returned_estimates remains NaN for each such unmatched rank.
+            if (!std::isfinite(g) || !std::isfinite(own) || rel > kTolerance) mismatch++;
         }
     }
     return CheckResult{max_rel, mismatch};
@@ -212,7 +232,13 @@ double peak_during(F fn) {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
         }
     });
-    fn();
+    try {
+        fn();
+    } catch (...) {
+        done = true;
+        sampler.join();
+        throw;
+    }
     done = true;
     sampler.join();
     return std::max(peak.load(), used_mb());
@@ -333,11 +359,62 @@ int main(int argc, char** argv) {
                     CUDA_CHECK(cudaMemcpy(gpu_ids.data(), rr_ids, gpu_ids.size() * sizeof(int32_t), cudaMemcpyDeviceToHost));
                     CUDA_CHECK(cudaMemcpy(gpu_dists.data(), rr_dists, gpu_dists.size() * sizeof(float), cudaMemcpyDeviceToHost));
                     int64_t rerank_mismatch = 0;
-                    for (int64_t i = 0; i < nq * kRecallK; i++) {
-                        const double a = gpu_dists[i], b = cpu_dists[i];
-                        const bool same_dist = (std::isinf(a) && std::isinf(b)) ||
-                                               std::fabs(a - b) <= kTolerance * std::max(std::fabs(b), 1e-6);
-                        if (!same_dist) rerank_mismatch++;  // IDs may differ only between tied distances
+#pragma omp parallel for schedule(dynamic, 1) reduction(+ : rerank_mismatch)
+                    for (int64_t q = 0; q < nq; q++) {
+                        std::unordered_set<int32_t> seen_cpu, seen_gpu;
+                        double exact_cpu[kRecallK], exact_gpu[kRecallK];
+                        const int expected = std::min<int64_t>(kRecallK,
+                            std::count_if(cand.data() + q * C, cand.data() + (q + 1) * C,
+                                          [](int32_t id) { return id >= 0; }));
+                        auto validate = [&](int32_t id, float reported, std::unordered_set<int32_t>& seen) {
+                            if (id == -1 && reported == std::numeric_limits<float>::infinity())
+                                return std::numeric_limits<double>::infinity();
+                            if (id < 0 || id >= n || !seen.insert(id).second ||
+                                std::find(cand.data() + q * C, cand.data() + (q + 1) * C, id)
+                                    == cand.data() + (q + 1) * C) {
+                                rerank_mismatch++;
+                                return std::numeric_limits<double>::quiet_NaN();
+                            }
+                            double exact = 0.0;
+                            for (int64_t j = 0; j < d; j++) {
+                                const double diff = double(base[int64_t(id) * d + j]) - queries[q * d + j];
+                                exact += diff * diff;
+                            }
+                            if (!std::isfinite(reported) ||
+                                std::fabs(double(reported) - exact) > kTolerance * std::max(exact, 1e-6))
+                                rerank_mismatch++;
+                            return exact;
+                        };
+                        for (int j = 0; j < kRecallK; j++) {
+                            const int64_t i = q * kRecallK + j;
+                            exact_cpu[j] = validate(cpu_ids[i], cpu_dists[i], seen_cpu);
+                            exact_gpu[j] = validate(gpu_ids[i], gpu_dists[i], seen_gpu);
+                            if ((j < expected) != (cpu_ids[i] >= 0) ||
+                                (j < expected) != (gpu_ids[i] >= 0)) rerank_mismatch++;
+                            if (j > 0 && j < expected &&
+                                (exact_cpu[j] + kTolerance * exact_cpu[j] < exact_cpu[j - 1] ||
+                                 exact_gpu[j] + kTolerance * exact_gpu[j] < exact_gpu[j - 1]))
+                                rerank_mismatch++;
+                            const double a = gpu_dists[i], b = cpu_dists[i];
+                            if (!((std::isinf(a) && std::isinf(b)) ||
+                                  (std::isfinite(a) && std::isfinite(b) &&
+                                   std::fabs(a - b) <= kTolerance * std::max(std::fabs(b), 1e-6))))
+                                rerank_mismatch++;
+                        }
+                        const double boundary = std::max(exact_cpu[kRecallK - 1], exact_gpu[kRecallK - 1]);
+                        for (int j = 0; j < kRecallK; j++) {
+                            const int64_t i = q * kRecallK + j;
+                            // Different IDs are permitted only at the actual kth-distance tie.
+                            // With fewer than k candidates both sides must use -1/+inf padding.
+                            if (cpu_ids[i] >= 0 && !seen_gpu.count(cpu_ids[i]) &&
+                                (!std::isfinite(boundary) ||
+                                 std::fabs(exact_cpu[j] - boundary) > kTolerance * boundary))
+                                rerank_mismatch++;
+                            if (gpu_ids[i] >= 0 && !seen_cpu.count(gpu_ids[i]) &&
+                                (!std::isfinite(boundary) ||
+                                 std::fabs(exact_gpu[j] - boundary) > kTolerance * boundary))
+                                rerank_mismatch++;
+                        }
                     }
 
                     // recall and scan correctness

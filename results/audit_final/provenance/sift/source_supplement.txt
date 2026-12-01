@@ -1,0 +1,9 @@
+Source/binary supplement captured 2026-11-28T05:20:52.519471+00:00; Slurm state=RUNNING. This is not a startup capture.
+All listed .cpp files match the original preserved source snapshot of commit66064eba3cde2558a437d5656ecd08674fa1a87f. The isolated .cpp sources were unchanged during this audit.
+ddc7ec3ae50af10721f5a8a25aa5f71388c7f04c5338babd95412acf1122b30f  src/bench_cpu_rerank.cpp
+46773cb7d0e7a2d88b7d81c99a8257fe906b62eb4d009f6473e7ce5c9a83cd97  src/cpu_rerank.cpp
+7022380eea41f70344e790c39b42dd3cdc20b5a32469852fe8891cc6aa658ff9  src/serial_bruteforce.cpp
+1b4beea39269a4fc61cc291c22f8a5ad5a3ffd41e87e3f3cb61f91e61b4d82e7  src/stream_triad.cpp
+5c0c4d29e71036d7b8ca7057a4fc3d5e795f8bce962157bce345b009cef50098  Makefile
+5334637c4d1a60b9432dc14a79d050e9dcddb1ae484b314e6d385939b9a54ef1  ll.mk
+6449e541e2d3603afc8fdcf4f0702e621c065f1fccfade93170162cc6add52d0  build/15006097_audit/bench_scan

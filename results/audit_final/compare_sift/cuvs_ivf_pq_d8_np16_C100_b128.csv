@@ -1,0 +1,2 @@
+algo,nlist,nprobe,C,nq,search_ms,qps,index_mb,build_s,recall10_no_rerank,recall10_rerank,batch,transfer,codes_mb,gpu_index_mb,gpu_peak_mb,rerank_timed,timing_version,memory_version
+ivf_pq_d8,1024,16,100,10000,154.912,64552.8,15.3,1.26,0.56346,0.92154,128,1,15.3,356.0,358.0,0,host_to_host_v2,context_cublas_v2

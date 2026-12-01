@@ -1,0 +1,25 @@
+dataset,budget,budget_mib,recall_target,status,library,config,nprobe,C,qps,recall,gpu_peak_mib,source
+sift,1/16,30.517578125,0.9,no_feasible_tested_configuration,,,,,,,,
+sift,1/8,61.035156,0.9,feasible,ours,1-bit fused,16,100,181932.7,0.91281,40.0,results/audit_final/compare_sift/ours_b128.csv
+sift,1/4,122.070312,0.9,feasible,ours,1-bit select,16,100,270367.6,0.9128,74.0,results/audit_final/compare_sift/ours_b128.csv
+sift,1/2,244.140625,0.9,feasible,ours,1-bit select,16,100,270367.6,0.9128,74.0,results/audit_final/compare_sift/ours_b128.csv
+sift,1/16,30.517578125,0.95,no_feasible_tested_configuration,,,,,,,,
+sift,1/8,61.035156,0.95,feasible,ours,1-bit fused,64,100,60637.9,0.95923,46.0,results/audit_final/compare_sift/ours_b128.csv
+sift,1/4,122.070312,0.95,feasible,ours,4-bit fused,32,100,130405.0,0.97863,78.0,results/audit_final/compare_sift/ours_b128.csv
+sift,1/2,244.140625,0.95,feasible,ours,4-bit fused,32,100,130405.0,0.97863,78.0,results/audit_final/compare_sift/ours_b128.csv
+sift,1/16,30.517578125,0.99,no_feasible_tested_configuration,,,,,,,,
+sift,1/8,61.03515625,0.99,no_feasible_tested_configuration,,,,,,,,
+sift,1/4,122.070312,0.99,feasible,ours,4-bit fused,64,100,74068.2,0.99547,84.0,results/audit_final/compare_sift/ours_b128.csv
+sift,1/2,244.140625,0.99,feasible,ours,1-bit select,64,1000,76926.3,0.99543,154.0,results/audit_final/compare_sift/ours_b128.csv
+deep10m,1/16,228.8818359375,0.9,no_feasible_tested_configuration,,,,,,,,
+deep10m,1/8,457.763672,0.9,feasible,ours,1-bit fused,16,1000,142285.4,0.91681,266.0,results/audit_final/compare_deep10m/ours_b128.csv
+deep10m,1/4,915.527344,0.9,feasible,ours,4-bit fused,16,100,153210.2,0.91604,512.0,results/audit_final/compare_deep10m/ours_b128.csv
+deep10m,1/2,1831.054688,0.9,feasible,ours,4-bit fused,16,100,153210.2,0.91604,512.0,results/audit_final/compare_deep10m/ours_b128.csv
+deep10m,1/16,228.8818359375,0.95,no_feasible_tested_configuration,,,,,,,,
+deep10m,1/8,457.763672,0.95,feasible,ours,1-bit fused,32,1000,86258.1,0.96231,282.0,results/audit_final/compare_deep10m/ours_b128.csv
+deep10m,1/4,915.527344,0.95,feasible,ours,1-bit fused,32,1000,86258.1,0.96231,282.0,results/audit_final/compare_deep10m/ours_b128.csv
+deep10m,1/2,1831.054688,0.95,feasible,ours,1-bit fused,32,1000,86258.1,0.96231,282.0,results/audit_final/compare_deep10m/ours_b128.csv
+deep10m,1/16,228.8818359375,0.99,no_feasible_tested_configuration,,,,,,,,
+deep10m,1/8,457.763672,0.99,feasible,ours,1-bit fused,128,1000,25542.3,0.99201,378.0,results/audit_final/compare_deep10m/ours_b128.csv
+deep10m,1/4,915.527344,0.99,feasible,cuvs,ivf_pq_d4,128,100,27467.8,0.99186,792.0,results/audit_final/compare_deep10m/cuvs_ivf_pq_d4_np128_C100_b128.csv
+deep10m,1/2,1831.054688,0.99,feasible,cuvs,ivf_pq_d4,128,100,27467.8,0.99186,792.0,results/audit_final/compare_deep10m/cuvs_ivf_pq_d4_np128_C100_b128.csv
