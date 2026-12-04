@@ -42,6 +42,7 @@
 #include <raft/core/resource/cuda_stream.hpp>
 
 #include "cli_utils.h"
+#include "cpu_rerank.h"
 #include "dataset_io.h"
 
 namespace rq = cuvs::neighbors::ivf_rabitq;
@@ -161,6 +162,8 @@ int main(int argc, char** argv) {
         const int64_t nlist = args.num("nlist", 1024), batch_arg = args.num("batch", 0);
         const int reps = static_cast<int>(args.num("reps", 5));
         const bool transfer = args.num("transfer", 1) != 0;
+        // --e2e-csv: also time candidates + our CPU rerank (cpu_rerank.cpp), batch by batch
+        const std::string e2e_path = args.str("e2e-csv");
         const auto bits_list = args.list("bits", "1,2,3,4");
         const auto nprobe_list = args.list("nprobe", "16,32,64");
         const auto c_list = args.list("C", "100,1000");
@@ -301,6 +304,57 @@ int main(int argc, char** argv) {
                                      (long long)bits, mode_name.c_str(), cuvs_version.c_str(), int(transfer), int(warmup),
                                      transfer ? "host_to_host_v2" : "device_query_v2");
                         std::fflush(csv);
+                    }
+                    if (!e2e_path.empty()) {
+                        // Same rerank team as bench_pipeline: all OpenMP threads minus one.
+                        const int rerank_threads = std::max(1, omp_get_max_threads() - 1);
+                        const int saved_threads = omp_get_max_threads();
+                        omp_set_num_threads(rerank_threads);
+                        std::vector<int32_t> cand32(batch * C), top(nq * 10);
+                        std::vector<float> top_d(nq * 10);
+                        auto e2e_all = [&] {
+                            for (int64_t off = 0; off < nq; off += batch) {
+                                const int64_t b = std::min(batch, nq - off);
+                                if (transfer)
+                                    raft::copy(queries_d.data_handle() + off * d, queries_pinned + off * d, b * d, stream);
+                                rq::search(handle, sp, index,
+                                           raft::make_device_matrix_view<const float, int64_t>(
+                                               queries_d.data_handle() + off * d, b, d),
+                                           raft::make_device_matrix_view<int64_t, int64_t>(nbr_d.data_handle(), b, C),
+                                           raft::make_device_matrix_view<float, int64_t>(dist_d.data_handle(), b, C));
+                                raft::copy(cand.data() + off * C, nbr_d.data_handle(), b * C, stream);
+                                // the same copies as the timed candidate stage (IDs and estimates)
+                                raft::copy(estimates.data() + off * C, dist_d.data_handle(), b * C, stream);
+                                raft::resource::sync_stream(handle);
+                                for (int64_t i = 0; i < b * C; i++) cand32[i] = static_cast<int32_t>(cand[off * C + i]);
+                                const RerankArgs ra{base.data(), queries.data() + off * d, cand32.data(), d, b, C, 10, 4};
+                                cpu_rerank(ra, top.data() + off * 10, top_d.data() + off * 10);
+                            }
+                        };
+                        e2e_all();  // warm-up
+                        std::vector<double> et;
+                        for (int r = 0; r < reps; r++) {
+                            const auto s0 = Clock::now();
+                            e2e_all();
+                            et.push_back(std::chrono::duration<double, std::milli>(Clock::now() - s0).count());
+                        }
+                        const double e2e_ms = median(et);
+                        const std::vector<int64_t> top64(top.begin(), top.end());
+                        const double e2e_recall = recall_at_10(top64, 10, gt, kgt, nq);
+                        std::printf("  end to end (candidates + CPU rerank, per batch): %8.1f ms, qps=%9.0f, R@10=%.4f\n",
+                                    e2e_ms, nq / (e2e_ms / 1e3), e2e_recall);
+                        FILE* ef = std::fopen(e2e_path.c_str(), "a");
+                        if (ef) {
+                            std::fseek(ef, 0, SEEK_END);
+                            if (std::ftell(ef) == 0)
+                                std::fprintf(ef, "library,algo,nlist,nprobe,C,nq,batch,threads,cand_ms,e2e_ms,e2e_qps,recall10,gpu_peak_mb\n");
+                            std::fprintf(ef, "cuvs,%s,%lld,%lld,%lld,%lld,%lld,%d,%.3f,%.3f,%.1f,%.5f,%.1f\n", algo.c_str(),
+                                         (long long)nlist, (long long)nprobe, (long long)C, (long long)nq,
+                                         (long long)(batch_arg <= 0 ? 0 : batch), rerank_threads, ms, e2e_ms,
+                                         nq / (e2e_ms / 1e3), e2e_recall, peak_mb);
+                            std::fclose(ef);
+                        }
+                        omp_set_num_threads(saved_threads);
                     }
                 }
             }

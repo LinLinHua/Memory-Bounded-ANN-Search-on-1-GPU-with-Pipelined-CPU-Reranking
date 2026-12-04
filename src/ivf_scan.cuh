@@ -63,6 +63,7 @@ private:
     std::vector<void*> owned_;  // freed through the budget in the destructor
     size_t index_bytes_ = 0, work_bytes_ = 0;
     int64_t capacity_ = 0;      // estimates per batch in the worst case (Select and Sort)
+    int kernel_bits_ = 0;       // 1, 4 or 8; 41 / 42 = 4-bit through a lookup table (IVF_LUT4=1 / 2)
     size_t fused_smem_ = 0;     // shared memory per block of the fused scan
     ScanTiming timing_;
 

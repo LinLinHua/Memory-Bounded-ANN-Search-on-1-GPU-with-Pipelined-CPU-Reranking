@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <chrono>
 #include <climits>
+#include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 
@@ -56,6 +58,17 @@ struct ScanParams {
 // ------------------------------------------------------------------------------------------------
 
 __host__ __device__ inline int64_t query_state_floats(int64_t d) { return 2 * d + 4 * (d / 32) + 4; }
+
+// 4-bit lookup tables (IVF_LUT4): kernel variant 41 keeps (qv_k - c * aux_k)^2 for every dimension k and
+// code c in [0, 16); variant 42 keeps the sum of that for both dimensions of each code byte (256 entries
+// per pair of dimensions), so the scan does one shared-memory read per byte. The tables hold exactly the
+// values the arithmetic path computes, so the estimates are the same.
+__host__ __device__ inline int64_t lut_floats(int64_t d, int variant) {
+    return variant == 41 ? 16 * d : variant == 42 ? 128 * d : 0;
+}
+__host__ __device__ inline int64_t state_floats(int64_t d, int variant) {
+    return query_state_floats(d) + lut_floats(d, variant);
+}
 
 __device__ inline int quantize4(float v, float lo, float step) {
     return min(15, max(0, __float2int_rn((v - lo) / step)));
@@ -112,6 +125,25 @@ __device__ void prepare_query(const ScanParams& p, int q, int32_t list, float* s
         }
     }
     __syncthreads();
+    if constexpr (BITS == 41) {
+        float* lut = s + query_state_floats(d);
+        for (int64_t e = threadIdx.x; e < 16 * d; e += blockDim.x) {
+            const int64_t k = e / 16;
+            const float diff = qv[k] - float(e % 16) * aux[k];
+            lut[e] = diff * diff;
+        }
+        __syncthreads();
+    } else if constexpr (BITS == 42) {
+        float* lut = s + query_state_floats(d);
+        for (int64_t e = threadIdx.x; e < 128 * d; e += blockDim.x) {
+            const int64_t k = 2 * (e / 256);  // even dimension of the pair; low nibble
+            const uint32_t byte = static_cast<uint32_t>(e % 256);
+            const float lo = qv[k] - float(byte & 0xfu) * aux[k];
+            const float hi = qv[k + 1] - float(byte >> 4) * aux[k + 1];
+            lut[e] = lo * lo + hi * hi;
+        }
+        __syncthreads();
+    }
 }
 
 template <int BITS>
@@ -138,8 +170,10 @@ __device__ inline float estimate(const ScanParams& p, int64_t row, const float* 
         const float rn = p.norms[row];
         return scalars[0] + rn * rn - 2.0f * rn * ip;
     } else {
-        constexpr int kDimsPerLoad = BITS == 8 ? 16 : 32;  // one 16-byte load
-        const uint8_t* bytes = static_cast<const uint8_t*>(p.codes) + row * (d * BITS / 8);
+        constexpr int kCodeBits = BITS == 8 ? 8 : 4;   // 41 and 42 are 4-bit codes read through a table
+        constexpr int kDimsPerLoad = kCodeBits == 8 ? 16 : 32;  // one 16-byte load
+        const float* lut = s + query_state_floats(d);
+        const uint8_t* bytes = static_cast<const uint8_t*>(p.codes) + row * (d * kCodeBits / 8);
         const uint4* code = reinterpret_cast<const uint4*>(bytes);
         float sum = 0.0f;
         for (int64_t w = 0; w < d / kDimsPerLoad; w++) {
@@ -152,6 +186,11 @@ __device__ inline float estimate(const ScanParams& p, int64_t row, const float* 
                 if constexpr (BITS == 8) {
                     const float diff = qv[dim0 + b] - float(byte) * aux[dim0 + b];
                     sum += diff * diff;
+                } else if constexpr (BITS == 41) {
+                    const int64_t k = dim0 + 2 * b;
+                    sum += lut[k * 16 + (byte & 0xfu)] + lut[(k + 1) * 16 + (byte >> 4)];
+                } else if constexpr (BITS == 42) {
+                    sum += lut[(w * 16 + b) * 256 + byte];
                 } else {
                     const int64_t k = dim0 + 2 * b;  // low nibble = even dimension
                     const float lo = qv[k] - float(byte & 0xfu) * aux[k];
@@ -294,7 +333,7 @@ __global__ void scan_fused_kernel(ScanParams p, int C, float* cand_est, int32_t*
     int keep = 0;
     if (list >= 0) {  // the same for the whole block
         prepare_query<BITS>(p, q, list, smem);
-        float* est = smem + query_state_floats(p.d);
+        float* est = smem + state_floats(p.d, BITS);
         const int64_t row0 = p.offsets[list];
         const int size = static_cast<int>(p.offsets[list + 1] - row0);
         for (int i = threadIdx.x; i < size; i += blockDim.x) est[i] = estimate<BITS>(p, row0 + i, smem);
@@ -405,14 +444,31 @@ IvfScanner::IvfScanner(const IvfIndex& index, int bits, int max_batch, int max_n
     if (bits == 1 && ix_.factors1.empty())
         throw std::runtime_error("index has no factors1.f32 (1-bit factors); rebuild it with ivf_build");
 
+    kernel_bits_ = bits;
+    if (bits == 4) {  // IVF_LUT4=1 or 2 reads 4-bit codes through a shared-memory lookup table
+        const char* env = std::getenv("IVF_LUT4");
+        const int lut = env ? std::atoi(env) : 0;
+        if (lut == 1 || lut == 2) {
+            if (topc != TopC::Fused) throw std::runtime_error("IVF_LUT4 needs --topc fused");
+            kernel_bits_ = 40 + lut;
+            std::fprintf(stderr, "4-bit scan through a lookup table (IVF_LUT4=%d)\n", lut);
+        } else if (lut != 0) {
+            throw std::runtime_error("IVF_LUT4 must be 0, 1 or 2");
+        }
+    }
+
     std::vector<int64_t> sizes(L);
     for (int64_t l = 0; l < L; l++) sizes[l] = ix_.list_size(l);
     std::sort(sizes.begin(), sizes.end(), std::greater<int64_t>());
     if (topc == TopC::Fused) {  // a whole list's estimates must fit in one block's shared memory
-        fused_smem_ = (query_state_floats(d) + sizes[0]) * sizeof(float);
+        fused_smem_ = (state_floats(d, kernel_bits_) + sizes[0]) * sizeof(float);
         if (fused_smem_ > kMaxSharedBytes)
             throw std::runtime_error("largest list does not fit in shared memory; use --topc select");
-        auto* kernel = bits == 1 ? scan_fused_kernel<1> : bits == 4 ? scan_fused_kernel<4> : scan_fused_kernel<8>;
+        auto* kernel = kernel_bits_ == 1    ? scan_fused_kernel<1>
+                       : kernel_bits_ == 41 ? scan_fused_kernel<41>
+                       : kernel_bits_ == 42 ? scan_fused_kernel<42>
+                       : kernel_bits_ == 4  ? scan_fused_kernel<4>
+                                            : scan_fused_kernel<8>;
         CUDA_CHECK(cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize,
                                         static_cast<int>(fused_smem_)));
     }
@@ -558,6 +614,8 @@ void IvfScanner::search_batch(const float* queries, int nqb, int nprobe, int C, 
     const dim3 grid(nprobe, nqb);
     const size_t state_bytes = query_state_floats(d) * sizeof(float);
     if (bits_ == 1) launch_scan<1>(topc_, grid, state_bytes, fused_smem_, C, p, stream_);
+    else if (kernel_bits_ == 41) launch_scan<41>(topc_, grid, state_bytes, fused_smem_, C, p, stream_);
+    else if (kernel_bits_ == 42) launch_scan<42>(topc_, grid, state_bytes, fused_smem_, C, p, stream_);
     else if (bits_ == 4) launch_scan<4>(topc_, grid, state_bytes, fused_smem_, C, p, stream_);
     else launch_scan<8>(topc_, grid, state_bytes, fused_smem_, C, p, stream_);
     CUDA_CHECK(cudaGetLastError());

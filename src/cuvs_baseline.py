@@ -8,6 +8,10 @@ computed after the same exact rerank (NumPy, not timed), so the numbers line up 
   ivf_pq    : pq_dim = d / 2 sub-vectors of 8 bits (d / 2 bytes per vector, same size as our 4-bit)
   ivf_pq_d4 : pq_dim = d / 4 (d / 4 bytes per vector, about our 1-bit index size)
   ivf_pq_d8 : pq_dim = d / 8 (d / 8 bytes per vector)
+  ivf_pq_b4 : pq_dim = d, pq_bits = 4: one 4-bit code per dimension (d / 2 bytes per vector), the
+              same layout as our 4-bit codes; dim == rot_dim, so cuVS uses no random rotation
+  ivf_sq    : cuVS IVF-SQ, 8-bit scalar quantization of each residual dimension (d bytes per
+              vector), the same method as our 8-bit codes and Faiss IVF-SQ8 (needs cuVS >= 26.10)
 
 Timing follows docs/measurement.md: one warm-up, then the median of --reps searches of all
 queries, each starting from queries in pinned host memory and ending with ids and distances back
@@ -37,6 +41,11 @@ import cupy as cp
 import cupyx
 import numpy as np
 from cuvs.neighbors import ivf_flat, ivf_pq
+
+try:  # IVF-SQ is new in cuVS 26.10
+    from cuvs.neighbors import ivf_sq
+except ImportError:
+    ivf_sq = None
 
 
 def load(path, dtype):
@@ -155,12 +164,19 @@ def main():
     p.add_argument("--batch", type=int, default=0, help="queries per search call (0 = all)")
     p.add_argument("--transfer", type=int, default=1, help="0 = queries and results stay on the GPU")
     p.add_argument("--csv", default="")
+    p.add_argument("--e2e-lib", default="",
+                   help="libcpu_rerank.so: also time GPU candidates + our CPU rerank, per batch")
+    p.add_argument("--e2e-csv", default="", help="CSV for the end-to-end rows")
     a = p.parse_args()
 
     base = load(a.base, np.float32)
     queries = load(a.query, np.float32)
     gt = load(a.gt, np.int32)[: len(queries)]
     n, d = base.shape
+    rr = None
+    if a.e2e_lib:
+        import e2e_rerank
+        rr = e2e_rerank.Reranker(a.e2e_lib, base)
     print(f"base {n} x {d}, queries {len(queries)}, nlist {a.nlist}")
     if a.reps < 1 or a.batch < 0 or a.transfer not in (0, 1) or any(c < 10 for c in map(int, a.C.split(","))):
         p.error("invalid repetitions, batch, transfer or C (C must be at least 10)")
@@ -176,11 +192,16 @@ def main():
     print(f"batch {a.batch or 'all'}, transfer timed: {bool(a.transfer)}")
 
     pq_div = {"ivf_pq": 2, "ivf_pq_d4": 4, "ivf_pq_d8": 8}
+    # algo -> (pq_dim, pq_bits)
+    pq_cfg = {k: (d // v, 8) for k, v in pq_div.items()}
+    pq_cfg["ivf_pq_b4"] = (d, 4)
 
     rows = []
     for algo in a.algo.split(","):
-        if algo not in pq_div and algo != "ivf_flat":
-            p.error(f"unknown algo {algo}; expected ivf_flat or one of {','.join(pq_div)}")
+        if algo not in pq_cfg and algo not in ("ivf_flat", "ivf_sq"):
+            p.error(f"unknown algo {algo}; expected ivf_flat, ivf_sq or one of {','.join(pq_cfg)}")
+        if algo == "ivf_sq" and ivf_sq is None:
+            p.error("ivf_sq needs cuVS >= 26.10 (cuvs.neighbors.ivf_sq not found)")
         cp.get_default_memory_pool().free_all_blocks()
         cp.cuda.Device().synchronize()
         # The base copy is temporary construction input, not resident search data.
@@ -188,11 +209,16 @@ def main():
         before = context_mb
         base_gpu = cp.asarray(base)
         t0 = time.perf_counter()
-        if algo in pq_div:
+        if algo in pq_cfg:
             module = ivf_pq
+            pq_dim, pq_bits = pq_cfg[algo]
             index = ivf_pq.build(ivf_pq.IndexParams(n_lists=a.nlist, metric="sqeuclidean",
-                                                    pq_dim=d // pq_div[algo], pq_bits=8), base_gpu)
-            index_mb = n * (d // pq_div[algo]) / 2**20
+                                                    pq_dim=pq_dim, pq_bits=pq_bits), base_gpu)
+            index_mb = n * pq_dim * pq_bits / 8 / 2**20
+        elif algo == "ivf_sq":
+            module = ivf_sq
+            index = ivf_sq.build(ivf_sq.IndexParams(n_lists=a.nlist, metric="sqeuclidean"), base_gpu)
+            index_mb = n * d / 2**20
         else:
             module = ivf_flat
             index = ivf_flat.build(ivf_flat.IndexParams(n_lists=a.nlist, metric="sqeuclidean"), base_gpu)
@@ -224,6 +250,28 @@ def main():
                 print(f"nprobe={nprobe:<3d} C={C:<4d} search_ms={ms:7.1f} qps={qps:8.0f}  "
                       f"R@10 no_rerank={no_rerank:.4f} rerank={reranked:.4f}  "
                       f"peak {gpu_peak_mb:.0f} MB ({samples} samples)")
+                if rr is not None:
+                    step = len(queries) if a.batch <= 0 else a.batch
+
+                    def e2e():
+                        out = []
+                        for i in range(0, len(queries), step):
+                            q = search_queries[i:i + step]
+                            _, cand = batched_search(module, params, index, q, C, 0, a.transfer)
+                            cand = cand if a.transfer else cp.asnumpy(cand)
+                            out.append(rr(queries[i:i + step], cand))
+                        return np.vstack(out)
+
+                    top, e2e_ms = e2e_rerank.timed(e2e, a.reps)
+                    e2e_recall = recall_at_10(top.astype(np.int64), gt)
+                    print(f"  end to end (candidates + CPU rerank, per batch): {e2e_ms:8.1f} ms, "
+                          f"qps={len(queries) / (e2e_ms / 1e3):9.0f}, R@10={e2e_recall:.4f}")
+                    e2e_rerank.append_row(a.e2e_csv, dict(
+                        library="cuvs", algo=algo, nlist=a.nlist, nprobe=nprobe, C=C, nq=len(queries),
+                        batch=a.batch, threads=rr.threads,
+                        cand_ms=round(ms, 3), e2e_ms=round(e2e_ms, 3),
+                        e2e_qps=round(len(queries) / (e2e_ms / 1e3), 1), recall10=round(e2e_recall, 5),
+                        gpu_peak_mb=round(gpu_peak_mb, 1)))
                 rows.append(dict(algo=algo, nlist=a.nlist, nprobe=nprobe, C=C, nq=len(queries),
                                  search_ms=round(ms, 3), qps=round(qps, 1), index_mb=round(index_mb, 1),
                                  build_s=round(build_s, 2), recall10_no_rerank=round(no_rerank, 5),

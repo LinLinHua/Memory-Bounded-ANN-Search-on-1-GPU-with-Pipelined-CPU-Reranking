@@ -226,6 +226,9 @@ def main():
     p.add_argument("--seed", type=int, default=1234)
     p.add_argument("--ids64", action="store_true", help="64-bit IDs on the GPU (Faiss's default)")
     p.add_argument("--csv", default="")
+    p.add_argument("--e2e-lib", default="",
+                   help="libcpu_rerank.so: also time GPU candidates + our CPU rerank, per batch")
+    p.add_argument("--e2e-csv", default="", help="CSV for the end-to-end rows")
     a = p.parse_args()
 
     if a.reps < 1 or a.batch < 0 or any(c < 10 for c in map(int, a.C.split(","))):
@@ -242,6 +245,10 @@ def main():
         queries = queries[: a.nq]
     gt = load(a.gt, np.int32)[: len(queries)]
     n, d = base.shape
+    rr = None
+    if a.e2e_lib:
+        import e2e_rerank
+        rr = e2e_rerank.Reranker(a.e2e_lib, base)
     threads = faiss.omp_get_max_threads()
     print(f"faiss {faiss.__version__}, GPUs {faiss.get_num_gpus()}, OpenMP threads {threads}")
     print(f"base {n} x {d}, queries {len(queries)}, nlist {a.nlist}, batch {a.batch or 'all'}")
@@ -321,6 +328,25 @@ def main():
                 print(f"nprobe={nprobe:<3d} C={C:<4d} search_ms={ms:8.1f} qps={qps:9.0f}  R@10 "
                       + (f"no_rerank={no_rerank:.4f} " if no_rerank != "" else "")
                       + f"rerank={reranked:.4f}" + (f"  peak {peak} MB" if peak != "" else ""))
+                if rr is not None and not refine:
+                    step = len(queries) if a.batch <= 0 else a.batch
+
+                    def e2e():
+                        out = []
+                        for i in range(0, len(queries), step):
+                            _, cand = index.search(queries[i:i + step], k)
+                            out.append(rr(queries[i:i + step], cand))
+                        return np.vstack(out)
+
+                    top, e2e_ms = e2e_rerank.timed(e2e, a.reps)
+                    e2e_recall = recall_at_10(top.astype(np.int64), gt)
+                    print(f"  end to end (candidates + CPU rerank, per batch): {e2e_ms:8.1f} ms, "
+                          f"qps={len(queries) / (e2e_ms / 1e3):9.0f}, R@10={e2e_recall:.4f}")
+                    e2e_rerank.append_row(a.e2e_csv, dict(
+                        library="faiss", algo=algo, nlist=a.nlist, nprobe=nprobe, C=C, nq=len(queries),
+                        batch=a.batch, threads=rr.threads, cand_ms=round(ms, 3), e2e_ms=round(e2e_ms, 3),
+                        e2e_qps=round(len(queries) / (e2e_ms / 1e3), 1), recall10=round(e2e_recall, 5),
+                        gpu_peak_mb=peak))
                 append_row(a.csv, dict(
                     algo=algo, nlist=a.nlist, nprobe=nprobe, C=C, nq=len(queries),
                     search_ms=round(ms, 3), qps=round(qps, 1), index_mb=round(index_mb, 1),
